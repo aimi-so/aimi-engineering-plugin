@@ -36,11 +36,13 @@ TABLE = {
     "review/aimi-cross-story-auditor.md": {"Read", "Write"},
     # drives a running product, so it also has the Chrome tools as a pattern
     "review/aimi-usage-validator.md": READ_ONLY | {"mcp__claude-in-chrome__*"},
+    # drives the server under test itself, through the CLI, so it has no MCP tool
+    "review/aimi-agent-consumer-validator.md": READ_ONLY,
 }
 
 # The agents that review code: Bash may run a check, never edit. They are the
-# nine files of agents/review/ other than the cross-story auditor and the
-# usage validator.
+# nine files of agents/review/ other than the cross-story auditor and the two
+# usage validators.
 REVIEWERS = {
     "review/aimi-correctness-reviewer.md",
     "review/aimi-security-reviewer.md",
@@ -53,6 +55,9 @@ REVIEWERS = {
     "review/aimi-deployment-verification-agent.md",
 }
 TABLE.update({rel: REVIEWER for rel in REVIEWERS})
+
+# Agents whose Bash drives a server under test; each has its own sentence test.
+DRIVES_A_SERVER = {"review/aimi-agent-consumer-validator.md"}
 
 TOOL_NAMES = {"Read", "Write", "Edit", "Grep", "Glob", "Bash"}
 FORBIDDING = re.compile(r"\b(?:do not|don't|never|no|without)\b", re.IGNORECASE)
@@ -120,7 +125,7 @@ def test_body_does_not_drift_from_frontmatter(rel):
 
 def test_read_only_agents_state_bash_is_read_only():
     for rel, tools in TABLE.items():
-        if tools == READ_ONLY and rel not in REVIEWERS:
+        if tools == READ_ONLY and rel not in REVIEWERS and rel not in DRIVES_A_SERVER:
             _, body = _split(rel)
             assert "Bash is for reading and searching only" in "\n".join(body), rel
 
@@ -139,5 +144,14 @@ def test_usage_validator_may_drive_the_product_and_never_change_the_repository()
     text = "\n".join(body)
     assert ("Bash is for driving the product, the browser CLI and the commands a charter calls for, "
             "and for saving evidence under `EVIDENCE_DIR`.") in text
+    assert "Never edit, write, stage, commit or otherwise change the repository or its git state." in text
+    assert "Bash is for reading and searching only" not in text
+
+
+def test_agent_consumer_validator_may_drive_the_server_and_never_change_the_repository():
+    _, body = _split("review/aimi-agent-consumer-validator.md")
+    text = "\n".join(body)
+    assert ("Bash is for driving the server under test through `CLI` and for saving evidence "
+            "under `EVIDENCE_DIR`.") in text
     assert "Never edit, write, stage, commit or otherwise change the repository or its git state." in text
     assert "Bash is for reading and searching only" not in text

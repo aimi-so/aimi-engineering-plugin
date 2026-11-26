@@ -358,7 +358,7 @@ for src in "$SRC_PLUGIN"/agents/*/*.md; do
   done
   assert_eq "yes" "$ok" "real tree: $base carries an explicit permission for all ten names"
 done
-assert_eq "20" "$WITH_TOOLS" "real tree: twenty agent sources declare a tools line"
+assert_eq "21" "$WITH_TOOLS" "real tree: twenty-one agent sources declare a tools line"
 
 AUD="$AGENTS_DIR/aimi-cross-story-auditor.md"
 assert_eq "allow" "$(perm_get "$AUD" read)" "real tree: auditor read is allow"
@@ -390,7 +390,7 @@ assert_eq "0" "$LEAK" "real tree: no installed agent carries a tools or allowed-
 # OpenCode has no such tool name: the installed agent keeps an explicit
 # permission block, carries no tools key and no Chrome tool name in its
 # frontmatter, and every Chrome pattern the source declares is named in a skip
-# warning. Counted inside the twenty above, never added to it.
+# warning. Counted inside the twenty-one above, never added to it.
 UV_SRC="$SRC_PLUGIN/agents/review/aimi-usage-validator.md"
 UV_INST="$AGENTS_DIR/aimi-usage-validator.md"
 assert_eq "yes" "$([ -f "$UV_INST" ] && echo yes || echo no)" "real tree: aimi-usage-validator is installed"
@@ -408,6 +408,15 @@ for pat in $UV_CHROME; do
     *) fail "real tree: install warns it skipped $pat" "no skip warning" ;;
   esac
 done
+
+# The agent-consumer validator drives a server through Bash and has no MCP tool:
+# its installed twin is present and keeps an explicit permission block, with
+# edit denied and bash allowed.
+ACV_INST="$AGENTS_DIR/aimi-agent-consumer-validator.md"
+assert_eq "yes" "$([ -f "$ACV_INST" ] && echo yes || echo no)" "real tree: aimi-agent-consumer-validator is installed"
+assert_file_has "$ACV_INST" "permission:" "real tree: agent-consumer validator has an explicit permission block"
+assert_eq "deny" "$(perm_get "$ACV_INST" edit)" "real tree: agent-consumer validator edit is deny"
+assert_eq "allow" "$(perm_get "$ACV_INST" bash)" "real tree: agent-consumer validator bash is allow (it drives the server)"
 
 # An agent with no tools line has no permission block.
 NOTOOLS=""
