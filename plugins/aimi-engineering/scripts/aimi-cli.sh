@@ -2839,14 +2839,14 @@ cmd_acknowledge_evidence() {
 # must be able to record its own verdict. Every vocabulary rule is tasks.py's
 # and runs before the document is read; only --review is confined here, ahead
 # of the lock, the way every path that arrives as a CLI argument is.
-# Usage: usage-validation-record --status <passed|failing|skipped> [flags] [--tasks-file <path>]
+# Usage: usage-validation-record --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [flags] [--tasks-file <path>]
 cmd_usage_validation_record() {
   local tasks_file positional=() remaining=() op_args=() review=""
   local args=("$@")
   local i=0 n=${#args[@]}
   while [ "$i" -lt "$n" ]; do
     case "${args[$i]}" in
-      --status|--kind|--reason|--rounds|--findings-json)
+      --status|--kind|--reason|--rounds|--findings-json|--validator)
         op_args+=("${args[$i]}")
         i=$((i + 1))
         op_args+=("${args[$i]:-}")
@@ -2862,7 +2862,7 @@ cmd_usage_validation_record() {
   _parse_positional_tasks_file tasks_file positional "${remaining[@]}"
 
   if [ "${#positional[@]}" -gt 0 ]; then
-    echo "Usage: aimi-cli.sh usage-validation-record --status <passed|failing|skipped> [--kind <kind>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>] [--tasks-file <path>]" >&2
+    echo "Usage: aimi-cli.sh usage-validation-record --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [--kind <kind>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>] [--tasks-file <path>]" >&2
     exit 1
   fi
 
@@ -17395,12 +17395,14 @@ cmd_roadmap_record_visual_gate() {
 cmd_roadmap_record_usage_validation() {
   local feature="" phase_id="" status="" kind="" reason="" review="" rounds="" findings=""
   local has_kind=0 has_reason=0 has_rounds=0 has_findings=0
+  local validator="" has_validator=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
       --feature) shift; feature="${1:-}" ;;
       --phase) shift; phase_id="${1:-}" ;;
       --status) shift; status="${1:-}" ;;
+      --validator) shift; validator="${1:-}"; has_validator=1 ;;
       --kind) shift; kind="${1:-}"; has_kind=1 ;;
       --reason) shift; reason="${1:-}"; has_reason=1 ;;
       --review) shift; review="${1:-}" ;;
@@ -17424,6 +17426,7 @@ cmd_roadmap_record_usage_validation() {
 
   check_python3
   local extra_args=()
+  [ "$has_validator" -eq 1 ] && extra_args+=(--validator "$validator")
   [ "$has_kind" -eq 1 ] && extra_args+=(--kind "$kind")
   [ "$has_reason" -eq 1 ] && extra_args+=(--reason "$reason")
   [ -n "$review" ] && extra_args+=(--review "$review")
@@ -18747,7 +18750,7 @@ COMMANDS:
                               is the phase-aggregate completed-story count; the gate stops
                               honoring it when that count changes. Refuses (writes nothing)
                               in agent mode or with an empty --reason. Idempotent.
-    usage-validation-record --status <passed|failing|skipped> [--kind <not-applicable|unable-to-evaluate|disabled-by-operator>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>] [--tasks-file <path>]
+    usage-validation-record --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [--kind <not-applicable|unable-to-evaluate|disabled-by-operator>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>] [--tasks-file <path>]
                               Record metadata.usageValidation {status, kind?, reason?, review?,
                               rounds, findings?, recordedAt} in one locked crossing, replacing
                               any earlier record, and print it. --kind goes with skipped and
@@ -20144,7 +20147,7 @@ COMMANDS:
                               or re-verified phase carries one record, never two.
                               A phase id absent from roadmap.json is refused,
                               naming the id and the roadmap path.
-    roadmap-record-usage-validation --feature <slug> --phase <id> --status <passed|failing|skipped> [--kind <not-applicable|unable-to-evaluate|disabled-by-operator>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>]
+    roadmap-record-usage-validation --feature <slug> --phase <id> --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [--kind <not-applicable|unable-to-evaluate|disabled-by-operator>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>]
                               Locked read-modify-write. Replaces
                               phases[].usageValidation whole with {status, kind?,
                               reason?, review?, rounds, findings?, recordedAt}; a

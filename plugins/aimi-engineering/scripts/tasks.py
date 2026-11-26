@@ -7022,11 +7022,13 @@ def op_usage_validation_record(argv):
     findings that the new call does not restate, so an accepted decision is
     never asked again on a re-run. A stored failing record is kept over an
     unable-to-evaluate skip, and the answer is `{"kept": "failing", ...}`.
+    With --validator the write stores that validator's part and recomputes the
+    top-level status from the parts; usage_record.py owns that rule too.
     """
     prefix = "Error: usage-validation-record: "
     path = _flag(argv, "--tasks-file")
     if not path:
-        die("Usage: tasks.py usage-validation-record --tasks-file <path> --status <passed|failing|skipped> [flags]")
+        die("Usage: tasks.py usage-validation-record --tasks-file <path> --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [flags]")
     request = usage_record.parse_request(argv, prefix)
 
     docs = read_docs(path, "usage-validation-record")

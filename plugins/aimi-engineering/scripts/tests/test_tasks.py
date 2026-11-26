@@ -13043,3 +13043,59 @@ def test_implementation_symbols_r30_is_appended_after_r29_and_calls_the_one_rule
     assert source.index("# R30 ") > source.index("# R29 ")
     assert source.count("implementation_symbol_findings(") == 1
     assert "_identity_reasons" not in source
+
+
+def _uv_part_file(tmp_path):
+    """A flat tasks file inside its own `.aimi/` root, so the CLI finds a root."""
+    tasks_dir = tmp_path / "proj" / ".aimi" / "tasks"
+    tasks_dir.mkdir(parents=True)
+    return _uv_file(tasks_dir)
+
+
+def _uv_part_cli(path, *args):
+    root = os.path.dirname(os.path.dirname(os.path.dirname(path)))
+    return subprocess.run(["bash", CLI, *args, "--tasks-file", path], capture_output=True, text=True, cwd=root)
+
+
+def _uv_get(path):
+    proc = _uv_part_cli(path, "usage-validation-get")
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)["record"]
+
+
+def test_usage_validation_record_validator_part_refuses_a_bad_value(tmp_path):
+    path = _uv_part_file(tmp_path)
+    before = open(path, encoding="utf-8").read()
+    proc = _uv_part_cli(path, "usage-validation-record", "--status", "passed", "--validator", "ux")
+    assert proc.returncode == 1
+    assert "Error: usage-validation-record: --validator must be one of usage|agent-consumer, got: ux" in proc.stderr
+    assert open(path, encoding="utf-8").read() == before
+
+
+def test_usage_validation_record_validator_part_two_writes_read_back(tmp_path):
+    path = _uv_part_file(tmp_path)
+    assert _uv_part_cli(path, "usage-validation-record", "--validator", "usage", "--status", "passed").returncode == 0
+    proc = _uv_part_cli(path, "usage-validation-record", "--validator", "agent-consumer", "--status", "skipped", "--kind", "not-applicable",
+                   "--reason", "no agent surface")
+    assert proc.returncode == 0, proc.stderr
+    saved = _rs_read(path)["metadata"]["usageValidation"]
+    assert json.loads(proc.stdout) == saved
+    assert saved["status"] == "passed" and set(saved["validators"]) == {"usage", "agent-consumer"}
+    assert saved["validators"]["agent-consumer"]["kind"] == "not-applicable"
+    assert _uv_get(path) == saved
+
+
+def test_usage_validation_record_validator_part_kept_answer(tmp_path):
+    path = _uv_part_file(tmp_path)
+    assert _uv_part_cli(path, "usage-validation-record", "--validator", "agent-consumer", "--status", "failing", "--reason", "tool lies").returncode == 0
+    stored = _rs_read(path)["metadata"]["usageValidation"]
+    proc = _uv_part_cli(path, "usage-validation-record", "--validator", "agent-consumer", "--status", "skipped", "--kind", "unable-to-evaluate",
+                   "--reason", "env down")
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == {
+        "kept": "failing",
+        "requested": {"status": "skipped", "kind": "unable-to-evaluate", "reason": "env down",
+                      "validator": "agent-consumer"},
+        "usageValidation": stored,
+    }
+    assert _rs_read(path)["metadata"]["usageValidation"] == stored
