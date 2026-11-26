@@ -351,6 +351,8 @@ USAGE_READ_VERBS = [
     "unverified-screens --tasks-file .aimi/tasks.json",
     "unverified-screens --feature f --phase 1",
     "unverified-screens",
+    "usage-agent-diff --base main",
+    "usage-agent-diff --base origin/main --project .",
     "audit-open --tasks-file .aimi/tasks.json",
     "audit-open",
     "inspect-prototype-kit .aimi/kit",

@@ -17776,6 +17776,68 @@ cmd_unverified_screens() {
   python3 "$(_aimi_script_py unverified_screens.py)" "$op" "${op_args[@]}"
 }
 
+# The agent-facing files a run's diff touched: tool definitions and MCP
+# configuration added or modified since the merge-base of --base and HEAD. A
+# read: no lock, nothing written, one crossing into usage_agent_diff.py. It
+# refuses without python3, because a count of 0 that is only a missing
+# interpreter would read as "no agent surface touched". --project defaults to
+# the caller's own directory, as the branch verbs do. The patterns, the ignore
+# rules and the merge-base resolution live in the module.
+cmd_usage_agent_diff() {
+  local usage="Usage: aimi-cli.sh usage-agent-diff --base <ref> [--project <dir>]"
+  local base="" project_dir="" have_base=0
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --base) have_base=1; shift; base="${1:-}" ;;
+      --project) shift; project_dir="${1:-}" ;;
+      *)
+        echo "Error: usage-agent-diff: unknown flag: $1" >&2
+        echo "$usage" >&2
+        exit 1
+        ;;
+    esac
+    [ $# -gt 0 ] && shift
+  done
+
+  if [ "$have_base" -eq 0 ] || [ -z "$base" ]; then
+    echo "Error: usage-agent-diff: --base is required" >&2
+    echo "$usage" >&2
+    exit 1
+  fi
+  # The ref reaches git; hold it to the set branch-divergence holds a branch
+  # name to, which also keeps a leading "-" from being read as an option.
+  local safe='^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$'
+  if ! [[ "$base" =~ $safe ]] || [[ "$base" == *..* ]]; then
+    echo "Error: usage-agent-diff: invalid base ref name: $base" >&2
+    exit 1
+  fi
+
+  [ -n "$project_dir" ] || project_dir=$(_caller_project_dir)
+  [ -n "$project_dir" ] || project_dir="$PWD"
+  if [ ! -d "$project_dir" ]; then
+    echo "Error: usage-agent-diff: project directory does not exist: $project_dir" >&2
+    exit 1
+  fi
+  project_dir=$(resolve_path "$project_dir")
+  # The same confinement test validate_path_in_project runs, spelled here so the
+  # refusal names this verb.
+  if ! path_within_project "$project_dir"; then
+    echo "Error: usage-agent-diff: project path escapes the project root: $project_dir" >&2
+    exit 1
+  fi
+  if ! git -C "$project_dir" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "Error: usage-agent-diff: not a git repository: $project_dir" >&2
+    exit 1
+  fi
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "Error: usage-agent-diff: python3 is required and is not installed" >&2
+    exit 1
+  fi
+  python3 "$(_aimi_script_py usage_agent_diff.py)" --project "$project_dir" --base "$base"
+}
+
 # The audit findings a plan left open (metadata.auditOpen), for /aimi:execute's
 # Open Audit Findings step. A read: no lock, nothing written, one crossing into
 # tasks.py. It refuses without python3 and exits 1 naming the file when the key
@@ -20381,6 +20443,13 @@ COMMANDS:
                               stories[]}; count 0 with a reason when a usage record is
                               passed or failing, or the phase visual gate is passed or
                               accepted. Needs python3.
+    usage-agent-diff --base <ref> [--project <dir>]
+                              Read-only. The tool-definition and MCP-configuration files
+                              the diff since the merge-base of <ref> and HEAD added or
+                              modified (committed or not; deletions, renames' old paths,
+                              test and vendor paths are ignored). Prints {project, base,
+                              mergeBase, count, files[{path, category}]}, category
+                              mcp-config or tool-definition. Needs python3.
     usage-validation-verdict --required-file <path> --evidence-dir <dir> [--reproduced <key>]... [--accepted <key>]...
                               Read-only. Reads the validator's final message on stdin,
                               takes only its LAST fenced usage_validation_verdict
@@ -20880,6 +20949,7 @@ main() {
     usage-validation-required) shift; cmd_usage_validation_required "$@" ;;
     usage-validation-get) shift; cmd_usage_validation_get "$@" ;;
     unverified-screens) shift; cmd_unverified_screens "$@" ;;
+    usage-agent-diff) shift; cmd_usage_agent_diff "$@" ;;
     audit-open) shift; cmd_audit_open "$@" ;;
     usage-validation-verdict) shift; cmd_usage_validation_verdict "$@" ;;
     write-review)         shift; cmd_write_review "$@" ;;
