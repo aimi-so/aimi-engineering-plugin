@@ -114,7 +114,7 @@ find_aimi_root() {
 # Only the values of the flags in _PATH_ARG_FLAGS are candidates, plus the
 # bare positional arguments of the verbs in _PATH_ARG_POSITIONAL_VERBS (never
 # the value of a flag); a story id, a reason or a branch name is never touched.
-_PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve "
+_PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve --workdir --env-file "
 _PATH_ARG_POSITIONAL_VERBS=" archive-task research-lookup extract-sections extract-prototype-sections index-prototype-anchors measure-command-file inspect-prototype-kit import-prototype-kit "
 _rebase_invocation_relative_args() {
   local verb="$1"; shift
@@ -12502,6 +12502,87 @@ cmd_usage_env_down() {
     --manager "$manager" --run "$run"
 }
 
+# usage-spawn --evidence-dir <dir> --workdir <dir> --command "<plain command>"
+#             [--wait [--timeout <1-600>]] [--env-file <path>] [--pass <NAME>]...
+# usage-sweep --evidence-dir <dir>
+#
+# Start a command, or stop everything started, with nothing the operator holds
+# leaking into it and nothing it starts outliving the run. Bash owns the flags,
+# check_python3 and the first confinement of each path argument; scripts/
+# usage_proc.py owns every rule after that (the allow-listed environment, the
+# plain-command rule, the record under <evidence-dir>/processes, the sweep's
+# identity checks). --evidence-dir, --workdir and --env-file are path arguments:
+# each is confined here, before python3 starts, with a message that names the
+# verb, and again in the module. Both verbs refuse without python3 -- a degraded
+# answer would read as "nothing is running". Neither is in the auto-approve
+# hook: starting and stopping processes must keep prompting.
+_usage_proc_confine() {
+  local verb="$1" flag="$2" value="$3"
+  if [ -z "$value" ]; then
+    echo "Error: $verb: $flag requires a value" >&2
+    exit 1
+  fi
+  if ! path_within_project "$value"; then
+    echo "Error: $verb: $flag escapes the project: $value" >&2
+    exit 1
+  fi
+}
+
+cmd_usage_spawn() {
+  local -a py_args=()
+  local flag
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --evidence-dir|--workdir|--env-file|--command|--timeout|--pass)
+        flag="$1"
+        if [ $# -lt 2 ]; then
+          echo "Error: usage-spawn: $flag requires a value" >&2
+          exit 1
+        fi
+        case "$flag" in
+          --evidence-dir|--workdir|--env-file) _usage_proc_confine usage-spawn "$flag" "$2" ;;
+        esac
+        py_args+=("$flag" "$2")
+        shift 2 ;;
+      --wait) py_args+=(--wait); shift ;;
+      *)
+        echo "Error: usage-spawn: unknown flag: $1" >&2
+        echo "Usage: aimi-cli.sh usage-spawn --evidence-dir <dir> --workdir <dir> --command \"<cmd>\" [--wait [--timeout <1-600>]] [--env-file <path>] [--pass <NAME>]..." >&2
+        exit 1 ;;
+    esac
+  done
+  check_python3
+  python3 "$(_aimi_script_py usage_proc.py)" spawn --aimi-root "${AIMI_DIR%/.aimi}" \
+    ${py_args[@]+"${py_args[@]}"}
+}
+
+cmd_usage_sweep() {
+  local evidence=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --evidence-dir)
+        if [ $# -lt 2 ]; then
+          echo "Error: usage-sweep: --evidence-dir requires a value" >&2
+          exit 1
+        fi
+        _usage_proc_confine usage-sweep --evidence-dir "$2"
+        evidence="$2"
+        shift 2 ;;
+      *)
+        echo "Error: usage-sweep: unknown flag: $1" >&2
+        echo "Usage: aimi-cli.sh usage-sweep --evidence-dir <dir>" >&2
+        exit 1 ;;
+    esac
+  done
+  if [ -z "$evidence" ]; then
+    echo "Error: usage-sweep: --evidence-dir is required" >&2
+    exit 1
+  fi
+  check_python3
+  python3 "$(_aimi_script_py usage_proc.py)" sweep --aimi-root "${AIMI_DIR%/.aimi}" \
+    --evidence-dir "$evidence"
+}
+
 # Check whether the first-run model-selection prompt should be shown.
 # Echoes exactly one token to stdout:
 #   skip   — models.json already exists OR the marker file already exists
@@ -19415,6 +19496,31 @@ COMMANDS:
                               must lie inside the layout; a state file git tracks is refused.
                               Prints {run,status:"down",cleanupFailed,stopped};
                               {run,status:"absent"} for an unknown run. Needs python3.
+    usage-spawn --evidence-dir <dir> --workdir <dir> --command "<cmd>"
+                [--wait [--timeout <1-600>]] [--env-file <path>] [--pass <NAME>]...
+                              Start a plain command (none of ; | & $ < > a backtick or a
+                              newline; first word on PATH; run as argv, no shell) in its own
+                              process group with <workdir> as its directory and stdout and
+                              stderr in a log under <dir>/processes. It sees only PATH, LANG,
+                              and HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME,
+                              XDG_STATE_HOME and TMPDIR inside a fresh aimi-usage- directory
+                              under the system temp directory, plus each --pass NAME read
+                              from --env-file (KEY=VALUE lines); no value is printed or
+                              recorded. Without --wait prints {pid,pgid,record,log,home} at
+                              once and leaves it running; the record is <dir>/processes/<pid>.json.
+                              --wait runs it to completion (default --timeout 60 s; past it the
+                              group is killed) and prints {pid,exitCode,timedOut,log,durationMs},
+                              exit 0 whatever the command's status. <dir> must lie in .aimi/;
+                              refuses at exit 1, starting nothing, naming usage-spawn and the
+                              cause. Needs python3.
+    usage-sweep --evidence-dir <dir>
+                              Stop every group recorded under <dir>/processes (SIGTERM, then
+                              SIGKILL; children included), remove each spawn's temporary root
+                              and record. Prints {swept,orphaned,gone,refused}: orphaned is a
+                              group whose leader had exited but still had members, gone one
+                              with nothing left, refused a record whose pid now runs another
+                              command or that git tracks (never signalled). Env:
+                              AIMI_USAGE_SWEEP_GRACE (SIGTERM grace, 5 s). Needs python3.
     models-prompt-check       Check whether the model-selection prompt should be shown.
                               Per-host decision:
                               - prompt when the config file is missing entirely (always
@@ -20691,6 +20797,8 @@ main() {
     usage-env-up) shift; cmd_usage_env_up "$@" ;;
     usage-env-status) shift; cmd_usage_env_status "$@" ;;
     usage-env-down) shift; cmd_usage_env_down "$@" ;;
+    usage-spawn) shift; cmd_usage_spawn "$@" ;;
+    usage-sweep) shift; cmd_usage_sweep "$@" ;;
     outline-shift) shift; cmd_outline_shift "$@" ;;
     split-detect)      shift; cmd_split_detect "$@" ;;
     roadmap-init)          shift; cmd_roadmap_init "$@" ;;

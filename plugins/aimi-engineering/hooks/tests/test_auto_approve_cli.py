@@ -367,6 +367,8 @@ USAGE_PROMPTING_VERBS = [
     "usage-recipe-record --project . --serve 'npm run dev' --ready /",
     "usage-env-up --run run-1 --repo .",
     "usage-env-down --run run-1",
+    "usage-spawn --evidence-dir .aimi/evidence --workdir . --command 'sleep 1'",
+    "usage-sweep --evidence-dir .aimi/evidence",
     "usage-validation-record --status passed",
     "roadmap-record-usage-validation --feature f --phase 1 --status passed",
 ]
