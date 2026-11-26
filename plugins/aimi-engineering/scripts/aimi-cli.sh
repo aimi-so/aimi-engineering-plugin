@@ -12248,7 +12248,7 @@ cmd_bookkeeping_resolve() {
     --config "$config" --root "$root" --project "$project"
 }
 
-# usage-recipe-record --project <key> (--serve <cmd> | --cli <cmd>) [flags]
+# usage-recipe-record --project <key> (--serve <cmd> | --cli <cmd> | --agent-transport <t> ...) [flags]
 # usage-recipe-get --project <key>
 # usage-recipe-sources --project <key> [--project <key>]...
 #
@@ -12270,14 +12270,23 @@ _usage_recipe_flags() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --project) ;;
-      --serve|--cli|--setup|--cleanup|--port|--ready|--login|--login-url|--browser|--external-services)
+      --agent-only)
+        # The one valueless flag: a record that merges agent fields instead of replacing.
+        if [ "$mode" != "record" ]; then
+          echo "Error: $verb: unknown flag: $1" >&2
+          exit 1
+        fi
+        _USAGE_RECIPE_ARGS+=("$1")
+        shift
+        continue ;;
+      --serve|--cli|--setup|--cleanup|--port|--ready|--login|--login-url|--browser|--external-services|--agent-transport|--agent-entry|--agent-state-read|--agent-store|--agent-env|--simulation)
         if [ "$mode" != "record" ]; then
           echo "Error: $verb: unknown flag: $1" >&2
           exit 1
         fi ;;
       *)
         echo "Error: $verb: unknown flag: $1" >&2
-        echo "Usage: aimi-cli.sh $verb --project <key>$([ "$mode" = record ] && echo ' (--serve <cmd> | --cli <cmd>) [--setup <cmd>]... [--cleanup <cmd>]... [--port <n>] [--ready <url>] [--login none|manual] [--login-url <url>] [--browser agent-browser|chrome] [--external-services <text>]')" >&2
+        echo "Usage: aimi-cli.sh $verb --project <key>$([ "$mode" = record ] && echo ' (--serve <cmd> | --cli <cmd> | --agent-transport stdio|http|harness --agent-entry <cmd|url> --agent-state-read <cmd>) [--setup <cmd>]... [--cleanup <cmd>]... [--port <n>] [--ready <url>] [--login none|manual] [--login-url <url>] [--browser agent-browser|chrome] [--external-services <text>] [--agent-store <text>] [--agent-env <NAME>]... [--simulation <tool>=<value>]... [--agent-only]')" >&2
         exit 1 ;;
     esac
     if [ $# -lt 2 ]; then
@@ -19331,10 +19340,13 @@ COMMANDS:
                               "recorded" or "unchanged". Refuses an unsafe command
                               or key, an unreadable config and a config tracked by
                               git; needs python3.
-    usage-recipe-record --project <key> (--serve <cmd> | --cli <cmd>) [--setup <cmd>]...
-                        [--cleanup <cmd>]... [--port <n>] [--ready <url>]
+    usage-recipe-record --project <key> (--serve <cmd> | --cli <cmd> | --agent-transport <t> ...)
+                        [--setup <cmd>]... [--cleanup <cmd>]... [--port <n>] [--ready <url>]
                         [--login none|manual] [--login-url <url>]
                         [--browser agent-browser|chrome] [--external-services <text>]
+                        [--agent-transport stdio|http|harness --agent-entry <cmd|url>
+                         --agent-state-read <cmd> [--agent-store <text>] [--agent-env <NAME>]...]
+                        [--simulation <tool>=<value>]... [--agent-only]
                               Record how the whole product comes up at
                               usage.recipe[<key>] of .aimi/config.json (same key rule as
                               deps-recipe-record). --serve needs --ready; --port, --ready,
@@ -19342,8 +19354,16 @@ COMMANDS:
                               plain (no ; | & $ < > or backtick, at most 512 chars, at most
                               20 setup and 20 cleanup steps); ready and login url are a
                               /-path or an http(s) loopback URL; port is 1024-65535. No
-                              default is filled in. Prints {status, project, recipe, config};
-                              status is "recorded" or "unchanged". Needs python3.
+                              default is filled in. An agent channel (transport, entry,
+                              state-read, optional store name and up to 20 env names) lets a
+                              recipe have no --serve and no --cli; --agent-entry is a plain
+                              command (stdio, harness) or a loopback http(s) URL (http), and
+                              the store is a name that is never run. --simulation maps a tool
+                              to a plain command or env var name (up to 50), beside any recipe.
+                              --agent-only merges: it replaces only the agent channel and/or
+                              simulations the call states and keeps every other stored field;
+                              it refuses any non-agent recipe flag. Prints {status, project,
+                              recipe, config}; status is "recorded" or "unchanged". Needs python3.
     usage-recipe-get --project <key>
                               Print {status, project, recipe} for a recorded recipe,
                               {status:"absent", recipe:null} for none, and
