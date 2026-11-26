@@ -369,6 +369,7 @@ USAGE_PROMPTING_VERBS = [
     "usage-env-down --run run-1",
     "usage-spawn --evidence-dir .aimi/evidence --workdir . --command 'sleep 1'",
     "usage-sweep --evidence-dir .aimi/evidence",
+    "mcp-call --evidence-dir .aimi/evidence --url http://127.0.0.1:3000/mcp --input .aimi/requests.json",
     "usage-validation-record --status passed",
     "roadmap-record-usage-validation --feature f --phase 1 --status passed",
 ]

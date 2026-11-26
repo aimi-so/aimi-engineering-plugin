@@ -12583,6 +12583,46 @@ cmd_usage_sweep() {
     --evidence-dir "$evidence"
 }
 
+# mcp-call --evidence-dir <dir> (--command "<plain command>" --workdir <abs dir>
+#          | --url <loopback URL>) --input <requests.json> [--label <name>]
+#          [--timeout <1-120>] [--env-file <path>] [--pass <NAME>]...
+#
+# Call a product's MCP tools over the protocol and keep a redacted transcript.
+# Bash owns the flags, check_python3 and the first confinement of each path
+# argument; scripts/mcp_client.py owns every rule after that (the request list,
+# era detection, the loopback rule, redaction, the transcript, the server's
+# process group). --evidence-dir, --workdir, --env-file and --input are path
+# arguments, confined here before python3 starts with a message that names the
+# verb. A --command server is started through usage_proc.spawn, so it is
+# scrubbed, recorded and stopped like any usage-spawn process. The verb refuses
+# without python3, and is not in the auto-approve hook: it starts processes.
+cmd_mcp_call() {
+  local -a py_args=()
+  local flag
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --evidence-dir|--workdir|--env-file|--input|--command|--url|--label|--timeout|--pass)
+        flag="$1"
+        if [ $# -lt 2 ]; then
+          echo "Error: mcp-call: $flag requires a value" >&2
+          exit 1
+        fi
+        case "$flag" in
+          --evidence-dir|--workdir|--env-file|--input) _usage_proc_confine mcp-call "$flag" "$2" ;;
+        esac
+        py_args+=("$flag" "$2")
+        shift 2 ;;
+      *)
+        echo "Error: mcp-call: unknown flag: $1" >&2
+        echo "Usage: aimi-cli.sh mcp-call --evidence-dir <dir> (--command \"<cmd>\" --workdir <abs dir> [--env-file <path>] [--pass <NAME>]... | --url <loopback URL>) --input <requests.json> [--label <name>] [--timeout <1-120>]" >&2
+        exit 1 ;;
+    esac
+  done
+  check_python3
+  python3 "$(_aimi_script_py mcp_client.py)" --aimi-root "${AIMI_DIR%/.aimi}" \
+    ${py_args[@]+"${py_args[@]}"}
+}
+
 # Check whether the first-run model-selection prompt should be shown.
 # Echoes exactly one token to stdout:
 #   skip   — models.json already exists OR the marker file already exists
@@ -19521,6 +19561,28 @@ COMMANDS:
                               with nothing left, refused a record whose pid now runs another
                               command or that git tracks (never signalled). Env:
                               AIMI_USAGE_SWEEP_GRACE (SIGTERM grace, 5 s). Needs python3.
+    mcp-call --evidence-dir <dir> (--command "<cmd>" --workdir <abs dir> | --url <url>)
+             --input <requests.json> [--label <name>] [--timeout <1-120>]
+             [--env-file <path>] [--pass <NAME>]...
+                              Call a product's MCP tools over the protocol, standard library
+                              only. --input is a JSON array of 1 to 60 requests, each
+                              {"method":"tools/list"} or {"method":"tools/call","name":<tool>,
+                              "arguments":<any JSON, sent verbatim>}. --command starts the
+                              server through the usage-spawn rules (scrubbed environment,
+                              own process group, record under <dir>/processes) in <workdir>
+                              and stops it at the end; --pass NAME with --env-file hands it
+                              named variables, no value printed. --url is a loopback http(s)
+                              URL the client only POSTs to, nothing started. Sends
+                              server/discover first: a result or a modern error selects the
+                              modern era, anything else or no answer the legacy initialize
+                              handshake. Saves <dir>/transcripts/<label>.json with every
+                              secret replaced by [REDACTED] and prints {era, protocolVersion,
+                              transport, pid, transcript, responses[], stdoutNoise[]}; each
+                              response has index, method, name and an outcome of result,
+                              tool-error, protocol-error, timeout, server-exit or not-sent.
+                              Every server behaviour is an answer at exit 0; only a bad
+                              invocation exits 1, naming mcp-call and the cause. Env:
+                              AIMI_MCP_SHUTDOWN_GRACE (stdin-close grace, 3 s). Needs python3.
     models-prompt-check       Check whether the model-selection prompt should be shown.
                               Per-host decision:
                               - prompt when the config file is missing entirely (always
@@ -20799,6 +20861,7 @@ main() {
     usage-env-down) shift; cmd_usage_env_down "$@" ;;
     usage-spawn) shift; cmd_usage_spawn "$@" ;;
     usage-sweep) shift; cmd_usage_sweep "$@" ;;
+    mcp-call) shift; cmd_mcp_call "$@" ;;
     outline-shift) shift; cmd_outline_shift "$@" ;;
     split-detect)      shift; cmd_split_detect "$@" ;;
     roadmap-init)          shift; cmd_roadmap_init "$@" ;;
