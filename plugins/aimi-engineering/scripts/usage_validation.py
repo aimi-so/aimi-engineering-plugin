@@ -77,7 +77,7 @@ MAX_FINDINGS = 200
 MAX_EVIDENCE = 10
 HEURISTICS = tuple("H" + str(n) for n in range(1, 11)) + ("S", "F", "D", "P", "O", "T")
 FINDING_KINDS = ("bug", "decision", "unmapped")
-EVIDENCE_TYPES = ("screenshot", "console", "network", "command")
+EVIDENCE_TYPES = ("screenshot", "console", "network", "command", "transcript")
 RATINGS = ("severity", "frequency", "impact", "persistence")
 TEXT_MAXLEN = 1000
 KEY_PATTERN = re.compile(r"^[^:/\s]+:[1-9][0-9]*:(?:H10|H[1-9]|S|F|D|P|O|T)$")
@@ -584,6 +584,19 @@ def _need(obj, key, kind, where):
     return value
 
 
+def _parse_channel(value):
+    """The optional `channel` object {transport, entry, stateRead}, the shape of
+    the recipe's agentChannel; any other shape names `channel`."""
+    if not isinstance(value, dict):
+        raise _Unusable("block.channel must be an object")
+    if value.get("transport") not in ("stdio", "http", "harness"):
+        raise _Unusable("block.channel.transport must be stdio, http or harness")
+    for key in ("entry", "stateRead"):
+        if not isinstance(value.get(key), str):
+            raise _Unusable("block.channel." + key + " must be a string")
+    return {key: value[key] for key in ("transport", "entry", "stateRead")}
+
+
 def _parse_block(body):
     try:
         block = json.loads(body)
@@ -599,6 +612,9 @@ def _parse_block(body):
         raise _Unusable("block.exploratoryActions must not be negative")
     if "summary" in block and not isinstance(block["summary"], str):
         raise _Unusable("block.summary must be a string")
+    channel = None
+    if "channel" in block:
+        channel = _parse_channel(block["channel"])
     if len(charters) > MAX_CHARTERS:
         raise _Unusable("block.charters has more than " + str(MAX_CHARTERS) + " entries")
     if len(findings) > MAX_FINDINGS:
@@ -609,6 +625,7 @@ def _parse_block(body):
 
     status = {}
     reasons = {}
+    classes = {}
     for i, charter in enumerate(charters):
         where = "block.charters[" + str(i) + "]"
         if not isinstance(charter, dict):
@@ -626,8 +643,12 @@ def _parse_block(body):
             raise _Unusable(where + ".reason must be a string")
         if st == "blocked" and not (isinstance(reason, str) and reason.strip() != ""):
             raise _Unusable(where + ".reason is required when the charter is blocked")
+        reason_class = charter.get("reasonClass", "product")
+        if reason_class not in ("environment", "product"):
+            raise _Unusable(where + ".reasonClass must be environment or product")
         status[cid] = st
         reasons[cid] = reason if isinstance(reason, str) else ""
+        classes[cid] = reason_class
 
     parsed = []
     seen = set()
@@ -661,15 +682,15 @@ def _parse_block(body):
             if not isinstance(entry, dict):
                 raise _Unusable(where + ".evidence[" + str(j) + "] must be an object")
             if entry.get("type") not in EVIDENCE_TYPES:
-                raise _Unusable(where + ".evidence[" + str(j) + "].type must be screenshot, console, network or command")
+                raise _Unusable(where + ".evidence[" + str(j) + "].type must be screenshot, console, network, command or transcript")
         key = cid + ":" + str(step) + ":" + heuristic
         if key in seen:
             raise _Unusable(where + " repeats finding key " + repr(_clean(key, 80)))
         seen.add(key)
         parsed.append({"key": key, "charterId": cid, "step": step, "heuristic": heuristic, "kind": kind,
                        "ratings": ratings, "texts": texts, "evidence": evidence})
-    return {"status": status, "reasons": reasons, "findings": parsed, "origins": origins,
-            "actions": actions, "summary": block.get("summary")}
+    return {"status": status, "reasons": reasons, "classes": classes, "findings": parsed, "origins": origins,
+            "actions": actions, "summary": block.get("summary"), "channel": channel}
 
 
 def _evidence_counts(entry, evidence_dir):
@@ -702,7 +723,7 @@ def _evidence_counts(entry, evidence_dir):
 
 def _verdict_answer(outcome, reason, planned, executed=0, blocked_list=(), actions=0,
                     bugs=(), decisions=(), unmapped=(), unconfirmed=(), reported=(),
-                    unevidenced=(), dropped=0, summary=None):
+                    unevidenced=(), dropped=0, summary=None, environment_list=(), channel=None):
     return {
         "outcome": outcome,
         "reason": _clean(reason, REASON_MAXLEN),
@@ -715,6 +736,9 @@ def _verdict_answer(outcome, reason, planned, executed=0, blocked_list=(), actio
         "reported": list(reported),
         "unevidenced": list(unevidenced),
         "blockedCharters": list(blocked_list),
+        "environmentBlocked": list(environment_list),
+        "channel": ({key: _clean(channel[key], 300) for key in ("transport", "entry", "stateRead")}
+                    if isinstance(channel, dict) else None),
         "droppedEvidence": dropped,
         "summary": _clean(summary, TEXT_MAXLEN) if isinstance(summary, str) else "",
     }
@@ -733,8 +757,11 @@ def usage_validation_verdict(message, planned_ids, evidence_dir, reproduced=(), 
     THE BLOCK (the one place its schema is written). Only the LAST fenced block
     tagged `usage_validation_verdict` is read; it is one JSON object:
 
-      charters          [{id, status "executed"|"blocked", reason}], at most 100;
-                        ids unique; reason required when blocked
+      charters          [{id, status "executed"|"blocked", reason, reasonClass}],
+                        at most 100; ids unique; reason required when blocked
+                        reasonClass  optional "environment" | "product" (absent
+                                   means product); honoured as environment only
+                                   for a planned charter whose id starts AG-
       findings          [{charterId, step, heuristic, kind, severity, frequency,
                           impact, persistence, title, expected, observed,
                           evidence}], at most 200
@@ -744,16 +771,20 @@ def usage_validation_verdict(message, planned_ids, evidence_dir, reproduced=(), 
                         kind       "bug" | "decision" | "unmapped"
                         severity, frequency, impact, persistence   integers 0-4
                         evidence   at most 10 of {type "screenshot"|"console"|
-                                   "network"|"command", path, exitCode}
+                                   "network"|"command"|"transcript", path,
+                                   exitCode}
       origins           [str], every origin the validator drove
       exploratoryActions  integer >= 0
       summary           optional str
+      channel           optional {transport "stdio"|"http"|"harness", entry,
+                        stateRead}, the shape of the recipe's agentChannel; the
+                        answer's `channel` is it sanitized, or null
 
     A `verdict` key is never read. A finding's key is
     <charterId>:<step>:<heuristic>, computed here. An evidence entry counts only
     for a relative path with no .. segment, crossing no symlink, naming an
     existing regular file under <evidence_dir>, and a command entry also needs an
-    integer exitCode; the rest are dropped and tallied in droppedEvidence. A
+    integer exitCode (a transcript needs none); the rest are dropped and tallied in droppedEvidence. A
     bug or decision rated 3 or 4 with no counted entry is capped to severity 2
     (capped true, ratedSeverity kept) and listed in `unevidenced`, never in
     `reported`: it does not block, and it is never silently downgraded either,
@@ -761,8 +792,11 @@ def usage_validation_verdict(message, planned_ids, evidence_dir, reproduced=(), 
 
     OUTCOME, first match winning: tooling-failed (unusable block, no charter
     planned or reported, or a non-loopback origin), unable-to-evaluate (no
-    planned charter executed), fails (a blocking bug or decision, or a planned
-    charter blocked or absent), pass."""
+    planned charter executed), fails (a blocking bug or decision, a planned
+    charter blocked for a product reason, or a planned charter absent),
+    unable-to-evaluate (one or more planned charters blocked by the
+    environment; they are listed in `environmentBlocked`, never in
+    `blockedCharters`, and `counts.blocked` counts product blocks only), pass."""
     planned = []
     for cid in planned_ids:
         if isinstance(cid, str) and cid not in planned:
@@ -826,23 +860,32 @@ def usage_validation_verdict(message, planned_ids, evidence_dir, reproduced=(), 
             reported.append(item)
 
     executed = sum(1 for cid in planned if status.get(cid) == "executed")
-    blocked_list = []
+    blocked_list, environment_list = [], []
     for cid in planned:
         if cid not in status:
             blocked_list.append({"id": cid, "reason": "not reported"})
         elif status[cid] == "blocked":
-            blocked_list.append({"id": cid, "reason": _clean(block["reasons"][cid], REASON_MAXLEN)})
+            entry = {"id": cid, "reason": _clean(block["reasons"][cid], REASON_MAXLEN)}
+            # The class is the validator's claim, honoured only for an agent
+            # charter, which the planned id says and the block cannot.
+            if block["classes"][cid] == "environment" and cid.startswith("AG-"):
+                environment_list.append(entry)
+            else:
+                blocked_list.append(entry)
 
     common = dict(planned=n_planned, executed=executed, blocked_list=blocked_list,
                   actions=block["actions"], bugs=bugs, decisions=decisions, unmapped=unmapped,
                   unconfirmed=unconfirmed, reported=reported, unevidenced=unevidenced, dropped=dropped,
-                  summary=block["summary"])
+                  summary=block["summary"], environment_list=environment_list, channel=block["channel"])
     if executed == 0:
         return _verdict_answer("unable-to-evaluate", "no planned charter was executed", **common)
     if bugs or decisions or blocked_list:
         return _verdict_answer("fails", str(len(bugs)) + " blocking bug(s), " + str(len(decisions))
                                + " blocking decision(s), " + str(len(blocked_list)) + " planned charter(s) blocked or absent",
                                **common)
+    if environment_list:
+        return _verdict_answer("unable-to-evaluate", str(len(environment_list))
+                               + " planned charter(s) blocked by the environment, not by the product", **common)
     reason = "every planned charter executed, no blocking finding"
     if unevidenced:
         reason += ", " + str(len(unevidenced)) + " severe finding(s) with no evidence file left for a person"
