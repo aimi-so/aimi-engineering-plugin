@@ -65,6 +65,7 @@ TABLE = {
     "visual-follow-lifecycle.md": set(),
     "usage-validation-environment.md": FLAT,
     "usage-validation-loop.md": FLAT,
+    "usage-validation-agent-consumer.md": FLAT,
     "step-0-7-visual-follow-prompt.md": ALL,
     "step-0-9-split-detection.md": ALL,
     "step-1-audit-open.md": ALL,

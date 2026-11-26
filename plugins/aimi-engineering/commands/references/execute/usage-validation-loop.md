@@ -14,7 +14,7 @@ Every Bash call is an isolated shell: re-resolve `AIMI_CLI` at the top of each b
 The calling step sets, and this reference never re-derives:
 
 - The saved `usage-validation-required` answer (a file) and the accepted keys of any stored record.
-- From the Usage Validation Environment's `usage-browser:` line: `agent-browser:<name>` gives BROWSER `agent-browser` and SESSION_NAME `<name>`; `chrome` gives BROWSER `chrome` and no SESSION_NAME; `none` gives no BROWSER, so only cli charters are walked, every web charter is reported blocked and a run whose charters are all web ends `unable-to-evaluate`. From its `usage-origins:` line: ORIGINS. SESSION is always `aimi-usage-<run key>`, the session that Environment closes at tear-down.
+- From the Usage Validation Environment's `usage-browser:` line: `agent-browser:<name>` gives BROWSER `agent-browser` and SESSION_NAME `<name>`; `chrome` gives BROWSER `chrome` and no SESSION_NAME; `none` gives no BROWSER, so only cli charters are walked, every web charter is reported blocked and a run whose charters are all web ends `unable-to-evaluate`. From its `usage-origins:` line: ORIGINS. Both may be empty when the saved answer holds no usage charter (see Usage Validation Agent Consumer). SESSION is always `aimi-usage-<run key>`, the session that Environment closes at tear-down.
 - The run key and repository values the Environment's bring-up was given, so a re-check runs that bring-up again with `--restart`.
 - The run's tasks file (`RUN_TASKS_FILE`), which a flat run's reviews are named after; never the shared `.aimi/current-tasks` pointer, which another session may have moved.
 - The run's `FEATURE`, `PHASE_ID`, `PHASE_MODE` and, per project group, `EXEC_ROOT[group_key]` and `EXEC_BRANCH[group_key]` (`${CLAUDE_PLUGIN_ROOT}/commands/references/container-execution.md`), with the `usage-exec:` lines that carried them.
@@ -98,6 +98,7 @@ USAGE_FEATURE="[FEATURE, phase mode only]"
 USAGE_PHASE_ID="[PHASE_ID, phase mode only]"
 USAGE_TASKS_FILE="[RUN_TASKS_FILE, the run's tasks file]"
 USAGE_REVIEW="[empty, or the review path this round already wrote]"
+USAGE_REVIEW_KIND="[usage-validation, or agent-usage-validation for the agent-consumer verdict]"
 USAGE_ACCEPTED=$(cat <<'USAGE_ACCEPTED_EOF'
 [one accepted key per line]
 USAGE_ACCEPTED_EOF
@@ -113,9 +114,9 @@ USAGE_MESSAGE_EOF
 # usage-loop-verdict:begin
 if [ -z "$USAGE_REVIEW" ]; then
   if [ "$USAGE_PHASE_MODE" = "true" ]; then
-    USAGE_REVIEW_JSON=$(printf '%s\n' "$USAGE_MESSAGE" | "$AIMI_CLI" write-review --feature "$USAGE_FEATURE" --phase "$USAGE_PHASE_ID" --kind "usage-validation-r$USAGE_ROUND") || USAGE_REVIEW_JSON=""
+    USAGE_REVIEW_JSON=$(printf '%s\n' "$USAGE_MESSAGE" | "$AIMI_CLI" write-review --feature "$USAGE_FEATURE" --phase "$USAGE_PHASE_ID" --kind "${USAGE_REVIEW_KIND:-usage-validation}-r$USAGE_ROUND") || USAGE_REVIEW_JSON=""
   else
-    USAGE_REVIEW_JSON=$(printf '%s\n' "$USAGE_MESSAGE" | "$AIMI_CLI" write-review --kind "usage-validation-r$USAGE_ROUND" --tasks-file "$USAGE_TASKS_FILE") || USAGE_REVIEW_JSON=""
+    USAGE_REVIEW_JSON=$(printf '%s\n' "$USAGE_MESSAGE" | "$AIMI_CLI" write-review --kind "${USAGE_REVIEW_KIND:-usage-validation}-r$USAGE_ROUND" --tasks-file "$USAGE_TASKS_FILE") || USAGE_REVIEW_JSON=""
   fi
   USAGE_REVIEW=$(printf '%s' "$USAGE_REVIEW_JSON" | jq -r '.review // empty' 2>/dev/null)
 fi
@@ -145,7 +146,7 @@ printf 'usage-loop-answer: %s\n' "$(printf '%s' "$USAGE_ANSWER" | jq -c '.')"
 # usage-loop-verdict:end
 ```
 
-A first verdict of `tooling-failed` or `unable-to-evaluate` is the loop's outcome: print the result lines and stop. A re-check that answers `tooling-failed` makes the loop `tooling-failed`.
+When the saved answer holds `AG-` charters, run the **Usage Validation Agent Consumer** entry now, after this verdict: it validates them, and Triage, Decisions and Fix round then cover both verdict answers. A first verdict of `tooling-failed` or `unable-to-evaluate` is the loop's outcome only when no agent part follows: print the result lines and stop. A re-check that answers `tooling-failed` makes the loop `tooling-failed`.
 
 #### Triage
 
@@ -230,7 +231,7 @@ A key the executor reports failed stays `open`. When any fix was merged, run the
 
 #### Outcome
 
-At most two fix and re-validate rounds run. The outcome is the first verdict's own when that is `tooling-failed` or `unable-to-evaluate`, and `tooling-failed` when a re-check is. Otherwise it is `pass` only when the first verdict listed no blocked charter, every key it blocked on ended `fixed` or `accepted`, and every re-check that ran answered `pass`; every other end is `fails`. Each key ends `open`, `fixed` or `accepted`, with its typed reason, in `usage-loop-findings:`.
+When that entry ran, run its Combine and Record the parts sections around this block: its combined outcome is `USAGE_OUTCOME` below. At most two fix and re-validate rounds run. The outcome is the first verdict's own when that is `tooling-failed` or `unable-to-evaluate`, and `tooling-failed` when a re-check is. Otherwise it is `pass` only when the first verdict listed no blocked charter, every key it blocked on ended `fixed` or `accepted`, and every re-check that ran answered `pass`; every other end is `fails`. Each key ends `open`, `fixed` or `accepted`, with its typed reason, in `usage-loop-findings:`.
 
 ```bash
 USAGE_OUTCOME="[pass, fails, tooling-failed or unable-to-evaluate]"
