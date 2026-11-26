@@ -165,3 +165,23 @@ def test_usage_surfaces_reads_sources_before_asking():
     cli = CLI.read_text(encoding="utf-8")
     assert re.search(r"^    usage-recipe-sources --project", cli, re.M)
     assert "usage-recipe-sources) shift; cmd_usage_recipe_sources" in cli
+
+
+def test_usage_surfaces_agent_surface_kinds():
+    lines = TEXT.splitlines()
+    for kind in ("mcp", "agent-cli", "api"):
+        bullet = [l for l in lines if l.startswith("- **`%s`**" % kind)]
+        assert len(bullet) == 1, kind
+        assert "code span" in bullet[0] and bullet[0].endswith("When in doubt, declare nothing.")
+        assert any(l.startswith('{"kind":"%s"' % kind) for l in lines), kind
+    assert "distinct from `cli`" in TEXT or "distinct from `cli`, which a person runs" in TEXT
+    assert "write only the `web`, `mcp` and `api` entries and drop `cli` and `agent-cli`" in TEXT
+    assert "carries a `web` or `cli` entry" in TEXT
+    assert "^[A-Za-z0-9_.-]{1,64}$" in TEXT and "at most 50 unique names" in TEXT
+    assert "GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS" in TEXT
+    assert "one agent charter" in TEXT
+    # the plan text and the module name the same three kinds
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import usage_validation as UV
+    assert UV.AGENT_SURFACE_KINDS == ("mcp", "agent-cli", "api")

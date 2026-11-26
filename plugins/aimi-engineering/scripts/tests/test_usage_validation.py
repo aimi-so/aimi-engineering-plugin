@@ -18,7 +18,7 @@ sys.path.insert(0, SCRIPTS)
 
 CLI = os.path.join(SCRIPTS, "aimi-cli.sh")
 KEYS = ["required", "skipKind", "reason", "surfaceSource", "askUndeclared", "members",
-        "projects", "recipeRecorded", "surfaces", "charters", "specs"]
+        "projects", "recipeRecorded", "surfaces", "charters", "specs", "validators"]
 
 
 @pytest.fixture
@@ -210,11 +210,11 @@ def test_usage_validation_test_story_fallback_keeps_document_order_and_skips_api
 
 def test_usage_validation_unknown_kind_is_dropped_with_one_line(root):
     write(root, "feat-phase-1-tasks.json", {"metadata": {"usageSurfaces": [
-        {"kind": "mcp", "stories": ["US-001"]}, WEB]}, "userStories": [story("US-001")]})
+        {"kind": "grpc", "stories": ["US-001"]}, WEB]}, "userStories": [story("US-001")]})
     r = phase(root)
     a = out(r)
     assert [s["kind"] for s in a["surfaces"]] == ["web"]
-    assert r.stderr.count("is neither web nor cli") == 1
+    assert r.stderr.count("is not one of web, cli, mcp, agent-cli, api") == 1
 
 
 def test_usage_validation_charters_deferred_verification(root):
@@ -278,3 +278,136 @@ def test_usage_validation_read_only_and_refusals(root):
         assert r.returncode != 0 and "usage-validation-required" in r.stderr, args
     r = cli(root, "help")
     assert "usage-validation-required --feature <slug> --phase <id> | [--tasks-file <path>]" in r.stdout
+
+
+MCP = {"kind": "mcp", "stories": ["US-001"], "tools": ["create_note"]}
+
+
+def test_usage_validation_agent_surface_web_and_mcp_charters(root):
+    write(root, "feat-phase-1-tasks.json", {"metadata": {"usageSurfaces": [
+        {"kind": "web", "stories": ["US-001"], "url": "/d"}, MCP]}, "userStories": [story("US-001")]})
+    record(root)
+    a = out(phase(root))
+    by = {c["id"]: c for c in a["charters"]}
+    assert list(by) == ["CH-US-001", "AG-US-001"]
+    assert by["CH-US-001"]["kind"] == "web" and by["CH-US-001"]["validator"] == "usage"
+    ag = by["AG-US-001"]
+    assert ag["kind"] == "mcp" and ag["validator"] == "agent-consumer" and ag["story"] == "US-001"
+    assert ag["surfaces"] == [{"kind": "mcp", "tools": ["create_note"]}]
+    assert a["required"] is True and len(a["surfaces"]) == 2
+    assert a["validators"] == {
+        "usage": {"required": True, "skipKind": None, "reason": a["validators"]["usage"]["reason"], "charters": 1},
+        "agent-consumer": {"required": True, "skipKind": None,
+                           "reason": a["validators"]["agent-consumer"]["reason"], "charters": 1}}
+    off = out(cli(root, "usage-validation-required", "--feature", "feat", "--phase", "1",
+                  env={"AIMI_USAGE_VALIDATION": "off"}))
+    assert off["skipKind"] == "disabled-by-operator" and off["required"] is False
+    assert {p["skipKind"] for p in off["validators"].values()} == {"disabled-by-operator"}
+
+
+def test_usage_validation_agent_surface_split_infix(root):
+    write(root, "feat-phase-1-web-tasks.json", {"metadata": {
+        "splitGroup": {"index": 1, "total": 2, "siblings": ["feat-phase-1-api-tasks.json"]},
+        "usageSurfaces": [WEB]}, "userStories": [story("US-001")]})
+    write(root, "feat-phase-1-api-tasks.json", {"metadata": {
+        "splitGroup": {"index": 2, "total": 2, "siblings": ["feat-phase-1-web-tasks.json"]},
+        "usageSurfaces": [{"kind": "api", "stories": ["US-001"], "method": "GET", "path": "/notes"}]},
+        "userStories": [story("US-001")]})
+    record(root)
+    a = out(phase(root))
+    assert sorted(c["id"] for c in a["charters"]) == ["AG-2-US-001", "CH-1-US-001"]
+    ag = [c for c in a["charters"] if c["id"].startswith("AG-")][0]
+    assert ag["surfaces"] == [{"kind": "api", "method": "GET", "path": "/notes"}]
+
+
+@pytest.mark.parametrize("entry", [
+    {"kind": "mcp", "tools": []},
+    {"kind": "mcp", "tools": ["a", "a"]},
+    {"kind": "mcp", "tools": ["bad name"]},
+    {"kind": "mcp", "tools": ["x" * 65]},
+    {"kind": "mcp", "tools": ["t%d" % i for i in range(51)]},
+    {"kind": "mcp", "tools": "create_note"},
+    {"kind": "agent-cli", "command": "a; b"},
+    {"kind": "agent-cli", "command": "a | b"},
+    {"kind": "agent-cli", "command": "a $HOME"},
+    {"kind": "agent-cli", "command": "a > f"},
+    {"kind": "agent-cli", "command": "a `b`"},
+    {"kind": "agent-cli", "command": "a\nb"},
+    {"kind": "agent-cli", "command": "x" * 513},
+    {"kind": "agent-cli"},
+    {"kind": "api", "method": "get", "path": "/x"},
+    {"kind": "api", "method": "TRACE", "path": "/x"},
+    {"kind": "api", "method": "GET", "path": "x"},
+    {"kind": "api", "method": "GET", "path": "//host/x"},
+    {"kind": "api", "method": "GET", "path": "https://h/x"},
+    {"kind": "api", "method": "GET", "path": "/a b"},
+])
+def test_usage_validation_agent_surface_entry_checks(root, entry):
+    bad = dict(entry, stories=["US-001"])
+    write(root, "feat-phase-1-tasks.json", {"metadata": {"usageSurfaces": [bad, WEB]},
+                                             "userStories": [story("US-001")]})
+    record(root)
+    r = phase(root)
+    a = out(r)
+    assert [s["kind"] for s in a["surfaces"]] == ["web"]
+    assert [c["id"] for c in a["charters"]] == ["CH-US-001"]
+    lines = [l for l in r.stderr.splitlines() if "kind " + entry["kind"] in l]
+    assert len(lines) == 1 and "dropped" in lines[0]
+
+
+def test_usage_validation_agent_surface_two_agent_kinds_one_charter(root):
+    write(root, "feat-phase-1-tasks.json", {"metadata": {"usageSurfaces": [
+        {"kind": "api", "stories": ["US-001"], "method": "GET", "path": "/n"},
+        {"kind": "mcp", "stories": ["US-001", "US-002"], "tools": ["create_note"]},
+        {"kind": "agent-cli", "stories": ["US-001"], "command": "tool run --json"}]},
+        "userStories": [story("US-001"), story("US-002")]})
+    r = phase(root)
+    a = out(r)
+    assert "Advisory" not in r.stderr  # the three well-formed entries are all kept
+    ids = [c["id"] for c in a["charters"]]
+    assert ids == ["AG-US-001", "AG-US-002"] and len(set(ids)) == 2
+    first = a["charters"][0]
+    assert first["kind"] == "api"
+    assert first["surfaces"] == [
+        {"kind": "api", "method": "GET", "path": "/n"},
+        {"kind": "mcp", "tools": ["create_note"]},
+        {"kind": "agent-cli", "command": "tool run --json"}]
+    assert a["charters"][1]["surfaces"] == [{"kind": "mcp", "tools": ["create_note"]}]
+
+
+def test_usage_validation_agent_surface_needs_no_recipe(root):
+    write(root, "feat-phase-1-tasks.json", {"metadata": {"usageSurfaces": [
+        WEB, MCP]}, "userStories": [story("US-001"), story("US-002")]})
+    a = out(phase(root))  # no recipe recorded
+    assert a["required"] is True and a["skipKind"] is None and a["recipeRecorded"] is False
+    assert a["validators"]["usage"]["required"] is False
+    assert a["validators"]["usage"]["skipKind"] == "unable-to-evaluate"
+    assert a["validators"]["usage"]["reason"] == "no usage recipe recorded"
+    assert a["validators"]["agent-consumer"]["required"] is True
+    assert a["validators"]["agent-consumer"]["charters"] == 1
+    # agent surface only: recipeRecorded is over usage charters alone
+    write(root, "feat-phase-1-tasks.json", {"metadata": {"usageSurfaces": [MCP]},
+                                             "userStories": [story("US-001")]})
+    a = out(phase(root))
+    assert a["required"] is True and a["recipeRecorded"] is False
+    assert a["validators"]["usage"]["skipKind"] == "not-applicable"
+    assert a["validators"]["usage"]["charters"] == 0
+
+
+def test_usage_validation_agent_surface_absent_answer_unchanged(root):
+    write(root, "feat-phase-1-tasks.json", {"metadata": {"usageSurfaces": [WEB]},
+                                             "userStories": [story("US-001")]})
+    a = out(phase(root))
+    assert a["required"] is False and a["skipKind"] == "unable-to-evaluate"
+    assert a["reason"] == "no usage recipe recorded"
+    assert [c["id"] for c in a["charters"]] == ["CH-US-001"] and a["charters"][0]["validator"] == "usage"
+    assert a["validators"]["usage"] == {"required": False, "skipKind": "unable-to-evaluate",
+                                        "reason": "no usage recipe recorded", "charters": 1}
+    assert a["validators"]["agent-consumer"] == {
+        "required": False, "skipKind": "not-applicable",
+        "reason": "no completed story delivers a declared agent surface", "charters": 0}
+    record(root)
+    a = out(phase(root))
+    assert a["required"] is True and a["recipeRecorded"] is True
+    assert a["reason"] == "1 usage surface(s) from declared across 1 tasks file(s), recipe recorded"
+    assert a["validators"]["agent-consumer"]["required"] is False

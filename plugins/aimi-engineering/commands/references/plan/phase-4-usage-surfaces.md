@@ -14,26 +14,32 @@ A surface is derived only from what a story states, never from the feature descr
 
 - **`web`**: a story that changes a screen: `verification.strategy` is `visual`, or it is `test` and `verification.url` is a `/`-prefixed path (not `//`) or a loopback URL (host `localhost`, `127.0.0.1` or `[::1]`, any port). `is_screen_story` in `scripts/usage_validation.py` is the same rule, and a story with a url is the one the usage-validation fallback also recovers. It declares a `web` entry only when it carries such a url: a visual story with no url declares nothing. Reduce the url to its path and query: no origin, no fragment. An `api` story never declares one.
 - **`cli`**: one complete command a criterion quotes in a code span: an executable followed by its arguments, which the criterion says a person runs. A file name, a flag, an identifier or a template with placeholders is not a command. When in doubt, declare nothing.
+- **`mcp`**: a story that ships an MCP tool an agent calls. A criterion names each tool in a code span; `tools` lists those names. When in doubt, declare nothing.
+- **`agent-cli`**: a complete command whose output a program consumes (`--json`, exit codes), which the criterion quotes in a code span. It is distinct from `cli`, which a person runs. When in doubt, declare nothing.
+- **`api`**: an HTTP endpoint a program calls: a method and a `/`-path a criterion quotes in a code span, with no origin. When in doubt, declare nothing.
 - A visual story whose url names a non-loopback origin is **not declared**. Name it in the phase's report line: `usage-surfaces: <US-id> visual url names a non-loopback origin, not declared`.
 
-Group stories that share the same url (or the same command) into one entry, ids in ascending order:
+Group stories that share the same url (or the same command, tools or method and path) into one entry, ids in ascending order:
 
 ```json
 {"kind":"web","stories":["US-001","US-004"],"url":"/dashboard?tab=1"}
 {"kind":"cli","stories":["US-002"],"command":"mytool report --json"}
+{"kind":"mcp","stories":["US-003"],"tools":["create_note","list_notes"]}
+{"kind":"agent-cli","stories":["US-003"],"command":"mytool export --json"}
+{"kind":"api","stories":["US-005"],"method":"POST","path":"/api/notes"}
 ```
 
-`metadata.usageSurfaces` is a non-empty array of those entries. `stories` holds `US-NNN` ids that exist in the same file. `url` has no origin. `command` is one plain command of at most 512 characters with none of `;` `|` `&` `$` `<` `>`, a backtick or a control character; a command that does not pass is not declared. Omit the key entirely when nothing is declared: never `[]`, never `null`.
+`metadata.usageSurfaces` is a non-empty array of those entries. `stories` holds `US-NNN` ids that exist in the same file. `url` has no origin. `command` (`cli` and `agent-cli`) is one plain command of at most 512 characters with none of `;` `|` `&` `$` `<` `>`, a backtick or a control character; a command that does not pass is not declared. `tools` is a non-empty list of at most 50 unique names matching `^[A-Za-z0-9_.-]{1,64}$`. `method` is one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS and `path` a `/`-prefixed path, not `//`, with no origin and no whitespace. An entry that does not pass is dropped by `usage-validation-required` with one advisory line. A story with several agent entries still gets one agent charter. Omit the key entirely when nothing is declared: never `[]`, never `null`.
 
 **On a split, each file carries only the surfaces whose stories it holds, under that file's own ids** (a split renumbers from `US-001`; see `docs/dev/planning-verbs.md` § story-merge). Derive from each file's own stories rather than copying one list into every file; an entry whose stories land in two files becomes two entries. Patch every file in `SPLIT_FILES` the way the context-fields file patches the shared keys, merging into the existing `metadata` object.
 
-**Agent mode** (`INTERACTIVE_MODE=agent`): write only the `web` entries, since a `cli` entry quotes a command a person must confirm. Ask nothing, record no recipe, and print `agent-mode: phase-4-usage-recipe not asked`. The rest of this file is for picker mode.
+**Agent mode** (`INTERACTIVE_MODE=agent`): write only the `web`, `mcp` and `api` entries and drop `cli` and `agent-cli`, since those quote a command a person must confirm. Ask nothing, record no recipe, and print `agent-mode: phase-4-usage-recipe not asked`. The rest of this file is for picker mode.
 
 ## Recipe
 
-Applies in picker mode once at least one file carries `usageSurfaces`. When none does, stop here.
+Applies in picker mode once at least one file carries a `web` or `cli` entry in `usageSurfaces`. When none does (agent entries alone owe no recipe), stop here.
 
-**Participating projects** are the distinct `project` values of the stories across the files (on the PROJECT axis, one per `MERGE_RETURN` entry; otherwise one project, key `.`). Once a surface is declared anywhere, ask **every** participating project that has no recorded recipe, once per run. A project has a surface of its own when its file carries a `usageSurfaces` entry.
+**Participating projects** are the distinct `project` values of the stories across the files (on the PROJECT axis, one per `MERGE_RETURN` entry; otherwise one project, key `.`). Once a `web` or `cli` surface is declared anywhere, ask **every** participating project that has no recorded recipe, once per run. A project has a surface of its own when its file carries a `web` or `cli` entry.
 
 First show the person the surfaces the stories name (kind, url or command, story ids) and ask once to confirm them, as a picker question: A. Confirm (default), B. Edit (the person says what to change; re-derive and patch again), C. Declare none (`patch-metadata --remove usageSurfaces` on every file, then stop).
 
