@@ -5492,3 +5492,49 @@ def test_record_usage_validation_is_registered_and_listed_in_help(tmp_path):
     line = next(l for l in helped.splitlines() if "roadmap-record-usage-validation" in l)
     for flag in ("--feature", "--phase", "--status", "--kind", "--reason", "--review", "--rounds", "--findings-json"):
         assert flag in line
+
+
+def _uv_get_phase(root, env, feature):
+    proc = _uv_cli(root, env, "usage-validation-get", "--feature", feature, "--phase", "1")
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)["record"]
+
+
+def test_roadmap_record_usage_validation_validator_part_refuses_a_bad_value(tmp_path):
+    root, env, feature, _ = _uv_fixture(tmp_path, recipe=False)
+    before = _uv_bytes(root, feature)
+    proc = _uv_record(root, env, feature, "--status", "passed", "--validator", "ux")
+    assert proc.returncode == 1
+    assert ("Error: roadmap-record-usage-validation: --validator must be one of usage|agent-consumer, got: ux"
+            in proc.stderr)
+    assert _uv_bytes(root, feature) == before
+
+
+def test_roadmap_record_usage_validation_validator_part_two_writes_read_back(tmp_path):
+    root, env, feature, _ = _uv_fixture(tmp_path, recipe=False)
+    assert _uv_record(root, env, feature, "--validator", "usage", "--status", "passed").returncode == 0
+    proc = _uv_record(root, env, feature, "--validator", "agent-consumer", "--status", "skipped",
+                      "--kind", "not-applicable", "--reason", "no agent surface")
+    assert proc.returncode == 0, proc.stderr
+    saved = _uv_phase(root, feature)["usageValidation"]
+    assert json.loads(proc.stdout) == {"phase": 1, "usageValidation": saved}
+    assert saved["status"] == "passed" and set(saved["validators"]) == {"usage", "agent-consumer"}
+    assert _uv_get_phase(root, env, feature) == saved
+
+
+def test_roadmap_record_usage_validation_validator_part_kept_answer(tmp_path):
+    root, env, feature, _ = _uv_fixture(tmp_path, recipe=False)
+    assert _uv_record(root, env, feature, "--validator", "agent-consumer", "--status", "failing",
+                      "--reason", "tool lies").returncode == 0
+    stored = _uv_phase(root, feature)["usageValidation"]
+    before = _uv_bytes(root, feature)
+    proc = _uv_record(root, env, feature, "--validator", "agent-consumer", "--status", "skipped",
+                      "--kind", "unable-to-evaluate", "--reason", "env down")
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == {
+        "phase": 1, "kept": "failing",
+        "requested": {"status": "skipped", "kind": "unable-to-evaluate", "reason": "env down",
+                      "validator": "agent-consumer"},
+        "usageValidation": stored,
+    }
+    assert _uv_bytes(root, feature) == before

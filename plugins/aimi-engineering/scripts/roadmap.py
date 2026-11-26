@@ -4898,15 +4898,18 @@ def op_record_usage_validation(argv):
     is kept over an unable-to-evaluate skip and the answer says `kept`. The
     record's vocabulary, its checks and its build are usage_record.py's,
     shared with tasks.py's flat writer; every vocabulary rule runs before the
-    document is read, so a refusal never opens roadmap.json."""
+    document is read, so a refusal never opens roadmap.json. With --validator
+    the write stores that validator's part and the top-level status is
+    recomputed from the parts, usage_record.py's rule."""
     prefix = "Error: roadmap-record-usage-validation: "
     path = _flag(argv, "--roadmap")
     phase_raw = _flag(argv, "--phase")
     if not path or phase_raw is None:
         die(
             "Usage: roadmap.py record-usage-validation --roadmap <path> --phase <id> "
-            "--status <passed|failing|skipped> [--kind <k>] [--reason <text>] "
-            "[--review <path>] [--rounds <n>] [--findings-json <json>]"
+            "--status <passed|failing|skipped> [--validator <usage|agent-consumer>] "
+            "[--kind <k>] [--reason <text>] [--review <path>] [--rounds <n>] "
+            "[--findings-json <json>]"
         )
     request = usage_record.parse_request(argv, prefix)
 
