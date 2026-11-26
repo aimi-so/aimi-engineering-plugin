@@ -36,8 +36,9 @@ def _text(name):
 
 
 # Files of agents/review/ that are not code reviewers: the auditor audits staged
-# stories and the usage validator drives the running product.
-NON_REVIEWERS = ["aimi-cross-story-auditor", "aimi-usage-validator"]
+# stories, the usage validator drives the running product and the agent-consumer
+# validator calls the declared agent tools for real.
+NON_REVIEWERS = ["aimi-cross-story-auditor", "aimi-usage-validator", "aimi-agent-consumer-validator"]
 
 
 def test_the_review_directory_holds_these_reviewers_and_the_non_reviewers_only():
