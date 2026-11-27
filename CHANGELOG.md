@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.170.0] - 2026-11-26
+
+Usage validation now judges the agent-facing surfaces of a run (`mcp`, `agent-cli`, `api`) by calling their tools for real, beside the human-facing walk, and the gate records one part per validator.
+
+### Added
+- `aimi-agent-consumer-validator` (`agents/review/aimi-agent-consumer-validator.md`, review model category). It walks the `AG-` charters of a run, calls each declared tool, reads the state back through the channel's state-read command, runs a malformed-call battery and judges by resulting state, never by a tool's own success message. A tool it cannot call safely (an external service with no simulation, an unnamed shared store, no way to read state back) is `unable-to-evaluate`, never a pass.
+- `usage-spawn`, which starts a plain command in its own process group with an allow-listed environment and a process record, detached or with `--wait`, and `usage-sweep`, which stops every group recorded under an evidence directory. Both are in `scripts/usage_proc.py` and are not auto-approved.
+- `mcp-call`, a standard-library MCP client (`scripts/mcp_client.py`) that calls a product's tools over stdio or a loopback http URL, detects the protocol era, and saves a transcript with secrets replaced by `[REDACTED]`.
+- `usage-agent-diff`, a read-only verb (`scripts/usage_agent_diff.py`) listing the tool-definition and MCP-configuration files a diff added or modified, so a run whose plan declared no agent surface can notice one.
+- `usage-recipe-record --agent-transport`, `--agent-entry`, `--agent-state-read`, `--agent-store`, `--agent-env`, `--simulation` and `--agent-only`: the recipe's `agentChannel` and `simulations`, which let a recipe have no `--serve` and no `--cli`.
+- `--validator usage|agent-consumer` on `usage-validation-record` and `roadmap-record-usage-validation`, which stores that validator's outcome as its own part under `validators` and recomputes the top-level status from the parts.
+- Two execute entries, `usage-validation-agent-consumer.md` and `usage-validation-agent-surfaces.md`, and `docs/dev/usage-validation.md` now describes the agent-consumer half end to end, with its own context-budget answer.
+
+### Changed
+- `usage-validation-required` returns `validators`, one part per validator, and routes each charter by its `validator`; a usage surface with no recorded recipe skips the usage part only, so an agent surface still runs.
+- `usage-validation-verdict` accepts `transcript` evidence and a `channel`, and lists a planned `AG-` charter blocked by its environment in `environmentBlocked` with the outcome `unable-to-evaluate`.
+- `plugins/aimi-engineering/CLAUDE.md` § Usage Validation names the read-only verbs the hook approves and the three that keep prompting, instead of counting them.
+
 ## [1.169.1] - 2026-11-26
 
 Two sessions under one `.aimi/` no longer name each other's usage-validation reviews, and a branch the plugin creates from `origin/<default>` no longer takes it as its upstream.
