@@ -348,6 +348,34 @@ def test_record_parts_block_kept_and_refused_writer_answers(tmp_path, shell):
                                         "usage-agent-record-parts: tooling-failed validator=agent-consumer"]
 
 
+@pytest.mark.parametrize("shell", SHELLS)
+def test_record_parts_block_restates_the_loop_findings(tmp_path, shell):
+    """The loop's usage-loop-findings: object reaches each part write as --findings-json, split by the
+    validator that owns the key, so an accepted decision survives into a re-run; `{}` passes no flag."""
+    findings = {"CH-US-001:1:H1": {"status": "accepted", "reason": "known"},
+                "AG-US-003:2:H1": {"status": "accepted", "reason": "by design"},
+                "AG-US-003:2:H2": {"status": "open", "reason": "o"}}
+    pre = parts_pre(tmp_path, "flat", BOTH, json.dumps(findings))
+    _, calls = run_block(tmp_path, shell, "usage-agent-record-parts", pre, {"usage-validation-record": (0, "{}")})
+    flags = []
+    for call in calls:
+        assert call.count("--findings-json ") == 1
+        flags.append(json.loads(call.split("--findings-json ", 1)[1].split(" --review")[0]))
+    assert flags[0] == {"CH-US-001:1:H1": findings["CH-US-001:1:H1"]}
+    assert flags[1] == {k: v for k, v in findings.items() if k.startswith("AG-")}
+    # An empty object passes no flag on either write.
+    d = tmp_path / "empty"
+    d.mkdir()
+    _, calls = run_block(d, shell, "usage-agent-record-parts", parts_pre(d, "flat", BOTH, "{}"), {"usage-validation-record": (0, "{}")})
+    assert len(calls) == 2 and not any("--findings-json" in c for c in calls)
+    # Phase mode restates them the same way.
+    d = tmp_path / "phase"
+    d.mkdir()
+    _, calls = run_block(d, shell, "usage-agent-record-parts", parts_pre(d, "phase", BOTH, json.dumps(findings)),
+                         {"roadmap-record-usage-validation": (0, "{}")})
+    assert all("--findings-json" in c for c in calls) and len(calls) == 2
+
+
 # --- text and wiring -----------------------------------------------------------
 
 

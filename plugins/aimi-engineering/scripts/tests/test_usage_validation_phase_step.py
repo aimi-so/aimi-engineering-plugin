@@ -140,9 +140,8 @@ def test_usage_phase_skip_a_kept_answer_fails_the_phase_and_releases(tmp_path, s
     assert proc.stdout == "usage-validation: failing — re-validation could not run (no recipe)\n"
 
 
-def record_preamble(line, findings="{}", reason="", review_exists=False, tmp_path=None):
-    pre = REQ + 'USAGE_LOOP_LINE="%s"\n' % line
-    pre += "USAGE_LOOP_FINDINGS=$(cat <<'E1'\n%s\nE1\n)\n" % findings
+def record_preamble(line, reason="", parts="ok"):
+    pre = REQ + 'USAGE_PARTS_STATUS="%s"\nUSAGE_LOOP_LINE="%s"\n' % (parts, line)
     pre += "USAGE_LOOP_REASON=$(cat <<'E2'\n%s\nE2\n)\n" % reason
     return pre
 
@@ -152,62 +151,52 @@ def loop_line(outcome, rounds=1, review=".aimi/reviews/r.md", extra=""):
 
 
 OK = {"roadmap-record-usage-validation": (0, "{}"), "roadmap-set-status": (0, ""), "roadmap-release-claim": (0, "")}
-FINDINGS = '{"CH-US-001:2:H1": {"status": "accepted", "reason": "known"}}'
+SET_AND_RELEASE = ["roadmap-set-status --feature feat --phase 2.1 --status verification_failed",
+                   "roadmap-release-claim --feature feat --phase 2.1"]
+
+
+def _no_record(calls):
+    """For a loop that ran the record is written by usage-agent-record-parts, never here."""
+    assert not any(c.startswith("roadmap-record-usage-validation") for c in calls), calls
 
 
 @pytest.mark.parametrize("shell", SHELLS)
 def test_usage_phase_record_pass_passes_rounds_findings_and_an_existing_review(tmp_path, shell):
-    (tmp_path / ".aimi" / "reviews").mkdir(parents=True)
-    (tmp_path / ".aimi" / "reviews" / "r.md").write_text("x")
-    proc, calls = run_block(tmp_path, shell, "usage-phase-record", record_preamble(loop_line("pass"), FINDINGS), OK)
-    assert calls == ["roadmap-record-usage-validation --feature feat --phase 2.1 --status passed --rounds 1 "
-                     "--findings-json %s --review .aimi/reviews/r.md" % FINDINGS]
+    proc, calls = run_block(tmp_path, shell, "usage-phase-record", record_preamble(loop_line("pass")), OK)
+    assert calls == []
     assert proc.stdout == "usage-validation: passed — 1 fix round(s), 2 accepted\n"
 
 
 @pytest.mark.parametrize("shell", SHELLS)
 def test_usage_phase_record_pass_omits_empty_findings_and_a_missing_review(tmp_path, shell):
     proc, calls = run_block(tmp_path, shell, "usage-phase-record", record_preamble(loop_line("pass", 0)), OK)
-    assert calls == ["roadmap-record-usage-validation --feature feat --phase 2.1 --status passed --rounds 0"]
+    assert calls == []
+    assert proc.stdout == "usage-validation: passed — 0 fix round(s), 2 accepted\n"
 
 
 @pytest.mark.parametrize("shell", SHELLS)
 def test_usage_phase_record_fails_records_failing_then_status_then_releases(tmp_path, shell):
-    (tmp_path / ".aimi" / "reviews").mkdir(parents=True)
-    (tmp_path / ".aimi" / "reviews" / "r.md").write_text("x")
     proc, calls = run_block(tmp_path, shell, "usage-phase-record",
-                            record_preamble(loop_line("fails", 2), FINDINGS, "1 blocking bug(s) left open"), OK)
-    assert calls == [
-        "roadmap-record-usage-validation --feature feat --phase 2.1 --status failing --reason 1 blocking bug(s) left open "
-        "--rounds 2 --findings-json %s --review .aimi/reviews/r.md" % FINDINGS,
-        "roadmap-set-status --feature feat --phase 2.1 --status verification_failed",
-        "roadmap-release-claim --feature feat --phase 2.1",
-    ]
-    assert "usage-validation-verdict: failing review=.aimi/reviews/r.md" in proc.stdout
+                            record_preamble(loop_line("fails", 2), "1 blocking bug(s) left open"), OK)
+    _no_record(calls)
+    assert calls == SET_AND_RELEASE
+    assert proc.stdout == "usage-validation-verdict: failing review=.aimi/reviews/r.md\n"
 
 
 @pytest.mark.parametrize("shell", SHELLS)
 def test_usage_phase_record_unable_to_evaluate_is_a_skip_with_the_loops_reason(tmp_path, shell):
     proc, calls = run_block(tmp_path, shell, "usage-phase-record",
-                            record_preamble(loop_line("unable-to-evaluate", 0), "{}", "no browser"), OK)
-    assert calls == ["roadmap-record-usage-validation --feature feat --phase 2.1 --status skipped "
-                     "--kind unable-to-evaluate --reason no browser --rounds 0"]
+                            record_preamble(loop_line("unable-to-evaluate", 0), "no browser"), OK)
+    assert calls == []
     assert proc.stdout == "usage-validation: skipped (unable-to-evaluate) — no browser\n"
 
 
 @pytest.mark.parametrize("shell", SHELLS)
 def test_usage_phase_record_a_kept_answer_fails_the_phase_and_releases(tmp_path, shell):
-    answers = dict(OK)
-    answers["roadmap-record-usage-validation"] = (0, KEPT)
     proc, calls = run_block(tmp_path, shell, "usage-phase-record",
-                            record_preamble(loop_line("unable-to-evaluate", 0), "{}", "no browser"), answers)
+                            record_preamble(loop_line("unable-to-evaluate", 0), "no browser", parts="kept"), OK)
     assert proc.returncode == 0
-    assert calls == [
-        "roadmap-record-usage-validation --feature feat --phase 2.1 --status skipped "
-        "--kind unable-to-evaluate --reason no browser --rounds 0",
-        "roadmap-set-status --feature feat --phase 2.1 --status verification_failed",
-        "roadmap-release-claim --feature feat --phase 2.1",
-    ]
+    assert calls == SET_AND_RELEASE
     assert proc.stdout == "usage-validation: failing — re-validation could not run (no browser)\n"
     assert "skipped" not in proc.stdout
 
@@ -223,19 +212,33 @@ def test_usage_phase_record_any_other_outcome_records_nothing_and_releases(tmp_p
 @pytest.mark.parametrize("shell", SHELLS)
 @pytest.mark.parametrize("outcome", ["pass", "fails", "unable-to-evaluate"])
 def test_usage_phase_record_a_refused_record_is_tooling_failed_never_recorded(tmp_path, shell, outcome):
-    answers = dict(OK)
-    answers["roadmap-record-usage-validation"] = (1, "")
-    proc, calls = run_block(tmp_path, shell, "usage-phase-record", record_preamble(loop_line(outcome), "{}", "why"), answers)
-    assert proc.returncode == 1 and "usage-validation: tooling-failed" in proc.stdout
-    assert calls[-1] == "roadmap-release-claim --feature feat --phase 2.1"
-    assert not any(c.startswith("roadmap-set-status") for c in calls)
+    proc, calls = run_block(tmp_path, shell, "usage-phase-record",
+                            record_preamble(loop_line(outcome), "why", parts="failed"), OK)
+    assert proc.returncode == 1 and proc.stdout == "usage-validation: tooling-failed\n"
+    assert calls == ["roadmap-release-claim --feature feat --phase 2.1"]
 
 
 @pytest.mark.parametrize("shell", SHELLS)
 def test_usage_phase_record_reads_the_line_by_field_name(tmp_path, shell):
     line = "usage-loop: review= open=0 rounds=2 outcome=pass accepted=1 fixed=0 unmapped=0"
     proc, calls = run_block(tmp_path, shell, "usage-phase-record", record_preamble(line), OK)
-    assert calls == ["roadmap-record-usage-validation --feature feat --phase 2.1 --status passed --rounds 2"]
+    assert calls == []
+    assert proc.stdout == "usage-validation: passed — 2 fix round(s), 1 accepted\n"
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+@pytest.mark.parametrize("outcome,parts,line,tail", [
+    ("pass", "ok", "usage-validation: passed — 1 fix round(s), 2 accepted", []),
+    ("fails", "ok", "usage-validation-verdict: failing review=.aimi/reviews/r.md", SET_AND_RELEASE),
+    ("fails", "kept", "usage-validation-verdict: failing review=.aimi/reviews/r.md", SET_AND_RELEASE),
+    ("unable-to-evaluate", "ok", "usage-validation: skipped (unable-to-evaluate) — why", []),
+    ("unable-to-evaluate", "kept", "usage-validation: failing — re-validation could not run (why)", SET_AND_RELEASE),
+    ("pass", "failed", "usage-validation: tooling-failed", ["roadmap-release-claim --feature feat --phase 2.1"]),
+])
+def test_usage_phase_record_prints_each_line_from_the_parts_status(tmp_path, shell, outcome, parts, line, tail):
+    proc, calls = run_block(tmp_path, shell, "usage-phase-record", record_preamble(loop_line(outcome), "why", parts), OK)
+    _no_record(calls)
+    assert proc.stdout.splitlines() == [line] and calls == tail
 
 
 def _help_flags(verb):
@@ -257,12 +260,22 @@ def test_usage_phase_every_flag_passed_is_one_the_cli_help_lists(verb):
     assert used <= help_flags, (verb, used - help_flags)
 
 
+def _size_budget(relpath):
+    """The step's byte budget from command-size-baseline.txt, 16384 when it has no line."""
+    baseline = ROOT / "scripts" / "command-size-baseline.txt"
+    for line in baseline.read_text(encoding="utf-8").splitlines():
+        fields = line.split("\t")
+        if len(fields) >= 2 and fields[0] == relpath:
+            return int(fields[1].split("#")[0].strip())
+    return 16384
+
+
 def test_usage_phase_header_anchor_and_size():
     assert TEXT.startswith("# Execute: Phase Completion: Phase Usage Validation\n")
     assert "> Loaded by `commands/execute.md` when its `Applies when:` condition holds." in TEXT
     assert "user-communication.md" in TEXT.split("### Phase Usage Validation")[0]
     assert "### Phase Usage Validation" in TEXT
-    assert len(TEXT.encode("utf-8")) <= 16384
+    assert len(TEXT.encode("utf-8")) <= _size_budget("references/execute/phase-completion-usage-validation.md")
 
 
 def test_usage_phase_never_writes_the_handoff_or_completes():
@@ -277,8 +290,8 @@ def test_usage_phase_never_writes_the_handoff_or_completes():
 def test_usage_phase_run_key_restart_and_teardown_rules():
     assert "tr . -" in TEXT and "-phase-" in TEXT
     assert "status=failing" in TEXT and "USAGE_RESTART" in TEXT
-    assert "PHASE_BRANCH" in TEXT and "Tear Down on every outcome except `fails`" in TEXT
-    assert "usage-env: tooling-failed" in TEXT or "`tooling-failed` is handled as the loop's `tooling-failed`" in TEXT
+    assert "PHASE_BRANCH" in TEXT and "Tear Down only when its Bring-up ran, on every outcome except `fails`" in TEXT
+    assert "`tooling-failed` is handled the same way" in TEXT
 
 
 def test_usage_phase_undeclared_surface_question():
@@ -296,7 +309,7 @@ def test_usage_phase_blocks_resolve_cli_with_the_hook_line_and_never_open_a_file
         assert block.splitlines()[0] == line
         assert re.search(r"jq [^|\n]*\.json", block) is None
         assert "jq -r" not in block.split("\n")[1]
-    assert "set --" in extract_block("usage-phase-record")
+    assert "set --" not in extract_block("usage-phase-record")
 
 
 def test_usage_phase_router_entry_wiring_and_spawned_rows():
@@ -404,3 +417,20 @@ def test_usage_phase_a_fix_round_merges_from_the_printed_exec_root(tmp_path):
     merged = wtm(exec_root, "merge-all", name, "--subject-for", name, "Merge usage fixes", "--into", exec_branch)
     assert merged.returncode == 0, merged.stdout + merged.stderr
     assert _git(repo, "show", exec_branch + ":fix.txt").stdout == "fixed\n"
+
+
+def test_usage_phase_names_the_agent_surfaces_entry_and_its_agent_only_path():
+    assert "usage-validation-agent-surfaces.md" not in TEXT
+    assert "Usage Validation Agent Surfaces" in TEXT and "Usage Validation Agent Consumer" in TEXT
+    for needle in ("usage-agent-surfaces-check", "USAGE_RECORD_MODE=phase", "USAGE_CONTAINER=true", "usage-agent-env",
+                   "sections=all", "sections=serve", "usage-agent-only-answer", "usage-required=false",
+                   "Only when the phase falls through to Write Handoff", "usage-agent-record-parts",
+                   "USAGE_LOOP_FINDINGS", "Any other outcome makes no record call"):
+        assert needle in TEXT, needle
+    # The check runs right after the stored-record block, the question and write after the record.
+    assert TEXT.index("usage-agent-surfaces-check") < TEXT.index("#### Skip ladder")
+    assert TEXT.index("#### Record the outcome") < TEXT.index("#### Ask and record") < TEXT.index("#### Never")
+    # The three phase-status calls survive on fails and kept.
+    block = extract_block("usage-phase-record")
+    assert block.count("roadmap-set-status") == 1 and block.count("roadmap-release-claim") == 2
+    assert "usage-validation-verdict: failing review=" in block

@@ -80,3 +80,5 @@ agents/research/aimi-learnings-researcher.md	20480
 agents/research/aimi-design-bundle-researcher.md	20480
 agents/review/aimi-cross-story-auditor.md	24576
 references/user-communication.md	20480
+references/execute/step-4-usage-validation.md	20480
+references/execute/phase-completion-usage-validation.md	20480
