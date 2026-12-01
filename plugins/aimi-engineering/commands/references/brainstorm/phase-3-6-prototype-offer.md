@@ -33,14 +33,15 @@ When `INTERACTIVE_MODE=agent`:
 
 ### Step 3: Interactive Offer
 
-Name the concrete UI surface the signal matched — the matched phase's `name` for the Structural Signal case, or the feature itself for the Phase 1.7 fallback case. Present via **AskUserQuestion** (picker mode) with exactly three options:
+Name the concrete UI surface the signal matched — the matched phase's `name` for the Structural Signal case, or the feature itself for the Phase 1.7 fallback case. Present via **AskUserQuestion** (picker mode) with exactly three options, as this block, an English template translated at run time under the Adaptive Language Rule (`commands/references/user-communication.md`). No prototype exists yet at this point, so `## Prototype-First Options` does not apply:
 
-```
-Phase "<name>" delivers screens operators use — want to prototype before moving to Phase 4?
-
-Prototype — generate visual variants now
-I have a reference — point to a style or example first
-Skip — go straight to Phase 4
+```choice
+What changes for you: a prototype lets you see and pick how the screens of "<name>" look before the brainstorm document is written, so later plans build what you chose.
+Do you want a visual prototype of "<name>" first?
+Options:
+Prototype (Recommended) — You choose between real visual variants before anything is planned, which is cheaper than finding out later. If wrong, you spend a few minutes on a look you did not need; it only adds a prototype file you can delete.
+I have a reference — Point me to a style or example and the variants start from it. If wrong, the variants may follow it too closely; you can still ask for a different look in the next question.
+Skip — Go straight to writing the brainstorm document with no prototype. If wrong, the plan has to guess how screens look and you may only notice at review; a new brainstorm can add a prototype later.
 ```
 
 - **[Skip]:** Proceed to Phase 4 unchanged. `prototype_entries` remains exactly as it was (still empty, per the fire condition). No artifact is produced.

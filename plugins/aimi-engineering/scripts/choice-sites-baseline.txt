@@ -30,17 +30,12 @@ references/brainstorm/phase-2-visual-variant-rendering.md	runtime	4	# visual-var
 references/brainstorm/phase-2-visual-variant-rendering.md	mention	1	# debug log line emitted after the picker returns; not a question
 references/plan/phase-1-9-decision-and-recording.md	mention	1	# skip statement for the root that needs no architecture question
 references/brainstorm/phase-3-5-roadmap-gate.md	mention	2	# skip statement for agent mode and a sub-step that adds a command request to the gate's own question
-references/brainstorm/phase-3-5-roadmap-gate.md	pending	1	# fixed roadmap approval question; a later story rewrites it into a choice block
 references/brainstorm/step-0-7-design-handoff-offer.md	mention	1	# skip statement for agent mode
-references/brainstorm/step-0-7-design-handoff-offer.md	pending	1	# fixed two-option offer; a later story rewrites it into a choice block
 references/brainstorm/phase-4-pre-save.md	runtime	2	# open questions asked one by one, each composed at run time from the brainstorm text
 references/brainstorm/phase-4-pre-save.md	mention	1	# agent-mode fallback that skips the question
-references/brainstorm/phase-0-assess-clarity.md	pending	1	# fixed question offering to plan now; a later story rewrites it into a choice block
 references/plan/phase-0-roadmap-mode-detection.md	runtime	1	# roadmap picker whose options are the roadmaps found at run time
 references/brainstorm/phase-3-6-prototype-offer.md	mention	1	# skip statement for agent mode
-references/brainstorm/phase-3-6-prototype-offer.md	pending	1	# fixed prototype offer; a later story rewrites it into a choice block
 references/brainstorm/phase-3-7-foundation-synthesis.md	mention	1	# skip statement for agent mode
-references/brainstorm/phase-3-7-foundation-synthesis.md	pending	1	# fixed two-option architecture question; a later story rewrites it into a choice block
 references/brainstorm/phase-3-resolve-approach.md	runtime	1	# approach question whose options are the approaches found at run time
 references/brainstorm/phase-2-present-questions.md	runtime	1	# clarifying questions composed at run time from the research and the idea
 references/plan/phase-1-6-research-consolidation.md	runtime	1	# conflict question composed at run time from the research text

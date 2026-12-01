@@ -82,16 +82,19 @@ Roadmap (N phases):
 …
 ```
 
-Present via AskUserQuestion (picker mode) with these options:
+Present via AskUserQuestion (picker mode) with this block, an English template translated at run time under the Adaptive Language Rule (`commands/references/user-communication.md`). The seven options are the actions of an edit loop, so none is recommended:
 
-```
-Approve — proceed to Phase 4 with this roadmap
-Merge <idx1>+<idx2> — combine two phases into one
-Split <idx> — divide one phase into two
-Reorder — change phase order
-Rename <idx> — change a phase's name, goal, or other fields
-Add — insert a new phase at a position
-Remove <idx> — remove a phase from the roadmap
+```choice edit
+What changes for you: once you approve, this split is saved in your brainstorm document as your roadmap and later plans follow it one phase at a time, so this is the cheapest moment to change it.
+Does this split into phases look right, or do you want to change it first?
+Options:
+Approve — Save this split as your roadmap and go on to write the brainstorm document.
+Merge <idx1>+<idx2> — Combine two phases into one.
+Split <idx> — Divide one phase into two.
+Reorder — Change the order of the phases.
+Rename <idx> — Change a phase's name, goal, or other fields.
+Add — Insert a new phase at a position you choose.
+Remove <idx> — Take one phase out of the roadmap.
 ```
 
 **For each edit operation, append one entry to a `phaseEditDecisions[]` working-memory list** (distinct from `oqDecisions[]` — this list is local to Phase 3.5) using the anchor form `phase:edit:<idx>` (the zero-padded 2-digit `idx` of the affected position **at edit time**) and `source: "phaseGate"`. **This list is intentionally session-local and is never persisted.** It exists only to let the loop below reason about what changed during gating; once Approve is accepted, only the final `phases` array survives — as the `phases:` frontmatter block Phase 4 emits (see "phases frontmatter rules") — and `phaseEditDecisions[]` itself is discarded at session end, unlike `oqDecisions[]`/`metadata.decisions[]` which flow into the tasks.json written downstream:

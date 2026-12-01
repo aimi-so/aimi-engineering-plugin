@@ -23,13 +23,14 @@ Either way, exactly one line is logged for this check — never both (the reject
 
 #### Interactive Offer
 
-When a fresh match exists **and passes pre-acceptance validation**, present it via **AskUserQuestion** (picker mode) with exactly two options:
+When a fresh match exists **and passes pre-acceptance validation**, present it via **AskUserQuestion** (picker mode) with exactly two options, as this block, an English template translated at run time under the Adaptive Language Rule (`commands/references/user-communication.md`):
 
-```
-A recent foundation proposal already exists (<matched-path>, modified <N> days ago) — want to reuse it?
-
-Reuse existing — use the file found, without generating a new one
-Create new — ignore the file found and synthesize a new one
+```choice
+What changes for you: an architecture proposal for this project was written <N> days ago (<matched-path>), so you can build on it or have a new one written now.
+Do you want to reuse that architecture proposal?
+Options:
+Reuse existing (Recommended) — It describes the whole project and was checked just now, so reusing it saves writing it again. If wrong, the plan follows decisions that may be out of date; run a new brainstorm and choose a new one to fix that.
+Create new — A fresh proposal is written from this session's answers and the old file is left untouched. If wrong, you spend time rewriting what was fine; the old file is still there, so nothing is lost.
 ```
 
 - **[Reuse existing]:** skip sanitization (Step 3), synthesis (Step 4), and a second validation pass (Step 5) — pre-acceptance validation above already ran Step 5's checks against this file. Set `foundationProposalPath` to that existing path. Proceed to Phase 4.
