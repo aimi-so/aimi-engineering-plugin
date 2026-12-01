@@ -44,7 +44,7 @@ EXEMPT_LINE_PREFIXES = ("Term:", "Source:")
 RECOMMENDED = "(Recommended)"
 ESCAPE_HATCH_LABELS = ("other", "none")
 MAX_LABEL_WORDS = 5
-KINDS = ("runtime", "mention", "pending")
+KINDS = ("runtime", "mention")
 
 _MENTION = re.compile(r"\bAskUserQuestion\b")
 _SPAN = re.compile(r"\[[^\]]*\]|<[^>]*>")
@@ -627,7 +627,7 @@ def test_fixture_baseline_count_above_live_fails():
 
 def test_fixture_baseline_row_split_by_kind_is_summed():
     corpus = {"plan.md": "# A\n\n" + MENTION + "\nAskUserQuestion again.\n"}
-    entries = [("plan.md", "mention", 1, "a"), ("plan.md", "pending", 1, "b")]
+    entries = [("plan.md", "mention", 1, "a"), ("plan.md", "runtime", 1, "b")]
     assert tracking_findings(corpus, entries) == []
 
 
@@ -657,6 +657,17 @@ def test_fixture_tracking_list_accepts_a_well_formed_row_and_skips_comments_and_
 
 def test_fixture_tracking_list_rejects_an_unknown_kind():
     assert _tracking("plan.md\tmaybe\t1\t# why")[1]
+
+
+def test_pending_kind_is_refused():
+    """A fixed-text question is rewritten into a `choice` block, never parked in the list."""
+    assert "pending" not in KINDS
+    entries, findings = _tracking("plan.md\tpending\t1\t# a rewrite that has not happened yet")
+    assert entries == []
+    assert findings and "pending" in findings[0]
+    live, live_findings = load_tracking_list(BASELINE.read_text(encoding="utf-8"))
+    assert not live_findings, live_findings
+    assert all(kind in KINDS for _path, kind, _count, _reason in live)
 
 
 def test_fixture_tracking_list_rejects_non_positive_counts():

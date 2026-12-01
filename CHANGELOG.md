@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.171.0] - 2026-12-01
+
+The plugin's fixed questions now open with what the answer changes for the reader, recommend one option and say what each other option costs and whether it can be undone, and findings that a quick read-only check can settle are decided without asking.
+
+### Added
+- `commands/references/user-communication.md` states the rule once: § Impact-First Choices (with the `choice` block grammar), § Ask or Decide and an `Internal Terms` table under the jargon rules. Two worked before/after pairs cite their old text at a commit and their new text at the live `choice` block.
+- `scripts/tests/test_choice_wording.py` bars the listed internal terms from every `choice` block, checks the block grammar, and tracks every line that names `AskUserQuestion` against `scripts/choice-sites-baseline.txt` in both directions. `test_research_questions_plan.py`, `test_research_questions_brainstorm.py` and `test_choice_examples.py` pin the research-question steps and the two worked pairs. All four run inside the `scripts/tests/` pytest command.
+- `docs/dev/ratchets.md` § Choice Sites Ratchet describes the tracking list, its two kinds (`runtime` and `mention`), the coverage rule and who updates it.
+- Known gaps: the model picker in `commands/references/cli-path-resolution.md` and the install-recipe picker in `commands/references/dependency-setup.md` are out of scope and keep their old wording. Two pickers have more than 4 options, the brainstorm roadmap gate and the plan outline gate, and no test reads that count. Options are not lettered everywhere, so unlettered options remain. `commands/references/interactivity.md` still says "Never more than 6" options while the question tool takes 4. The Pass 2 agent-mode log line and other reports are left as they are. The scope question is duplicated in `skills/task-planner/SKILL.md` and `skills/task-planner/references/pipeline-phases.md`, and that copy keeps its old wording. Questions built at run time have a text no test reads: they are the `runtime` rows of the tracking list.
+
+### Changed
+- Brainstorm and plan decide alone a research or spec finding that does not change the reader's result, and a quick read-only check (reading the cited file or searching the code) settles a doubt only on evidence it can cite. A search that finds nothing settles nothing, so that doubt is asked. The reader first sees a `Decided without asking` list and can contest any item. A decided brainstorm open question is written back as `[decided: ...]` so a later run skips it.
+- The fixed questions of brainstorm, plan and execute are `choice` blocks. Option count, order, letters and every agent-mode default and log line stay as they were; the push and publish questions are consent blocks that recommend nothing. Some labels were renamed with their branch keys (for example Skip failed is now Continue without them).
+- Brainstorm's question and option length caps changed to fit an option that carries its cost and undo.
+- `choice-sites-baseline.txt` no longer has a `pending` kind, and `test_choice_wording.py` refuses a row of that kind.
+
 ## [1.170.0] - 2026-11-26
 
 Usage validation now judges the agent-facing surfaces of a run (`mcp`, `agent-cli`, `api`) by calling their tools for real, beside the human-facing walk, and the gate records one part per validator.

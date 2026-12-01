@@ -1,10 +1,10 @@
 # choice-sites-baseline.txt -- every place the commands name AskUserQuestion,
 # classified, for scripts/tests/test_choice_wording.py.
 #
-# Each later story that rewrites a command file changes only the rows of the
+# Each story that adds, removes or rewrites a question changes only the rows of the
 # files it rewrites, and states each count change relative to the row it found
-# (for example: "plan/phase-3c-outline-gate.md pending 1 -> 0 once its picker
-# became a choice block"). A story never re-files a row of another file.
+# (for example: "plan/phase-3c-outline-gate.md mention 2 -> 1 once its preamble
+# line was removed"). A story never re-files a row of another file.
 #
 # Format, tab-separated, one entry per line:
 #
@@ -15,7 +15,6 @@
 #            found while running (its options or its text do not exist in the file)
 #   mention  a skip statement, a cross-reference, frontmatter or a request that
 #            offers no options: the word appears but no choice is asked
-#   pending  a fixed-text choice that a later story rewrites into a `choice` block
 #
 # count is a positive integer: the number of LINES naming AskUserQuestion that no
 # `choice` block covers. A file whose mentions are of different kinds is split
