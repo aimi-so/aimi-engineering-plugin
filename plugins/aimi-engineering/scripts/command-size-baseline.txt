@@ -79,7 +79,7 @@ agents/workflow/aimi-story-expander.md	61440
 agents/research/aimi-learnings-researcher.md	20480
 agents/research/aimi-design-bundle-researcher.md	20480
 agents/review/aimi-cross-story-auditor.md	24576
-references/user-communication.md	24576
+references/user-communication.md	28672
 references/execute/step-4-usage-validation.md	20480
 references/execute/phase-completion-usage-validation.md	20480
 references/plan/phase-3d5-audit-apply-gate.md	20480

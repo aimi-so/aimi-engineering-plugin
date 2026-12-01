@@ -158,56 +158,58 @@ The rule above covers spoken text. A persisted artifact — anything this plugin
 
 ## Before/After Pairs
 
-Convention: every "Before:" below is real, quoted verbatim text with a citation — a `file:line` pointer, or "session-sourced" when drawn from the assistant's own chat messages in the session that motivated this file (the repo persists no chat transcript, so no `file:line` exists for those). Every "After:" is an authored rewrite of that same passage, written for this file — it cannot also be pre-existing text, since a fixed version of a passage cannot exist verbatim while the defect it fixes is still live. Each pair addresses exactly one problem: density (too many facts packed into too few sentences) or untranslated jargon (an unglossed Bucket 2 term).
+Convention: every "Before:" below is real, quoted verbatim text with a citation: a `file:line` pointer, a `<commit>:<file>:<line>` pointer when the live text has since been rewritten (the commit is a merge base on the default branch, so it stays reachable after a squash merge), or "session-sourced" when drawn from the assistant's own chat messages in the session that motivated this file (the repo persists no chat transcript, so no `file:line` exists for those). An "After:" is either an authored rewrite of that same passage, written for this file, or a copy of live text cited as `<file>:<line>`; an After citing a live location is checked against that location by `scripts/tests/test_choice_examples.py`, so it cannot describe a fix that was not applied. Each pair addresses exactly one problem: density (too many facts packed into too few sentences) or untranslated jargon (an unglossed Bucket 2 term).
 
-### 1. Untranslated jargon — Pass 2 failure options
+### 1. Stories that failed to write
 
-Source: `plan.md:2014-2019`.
-
-Before:
+Before: `9da8db6945f3:plugins/aimi-engineering/commands/references/plan/phase-3d-validate-retry.md:58`
 ```
 Pass 2 expansion failed for N story(ies):
 <list of failed idx + title>
+  held back, never spawned: <idx + title> (producer <idx> failed)   [one line per held-back entry, beneath its producer]
 Options:
   Skip failed — proceed to story-merge without them
   Retry with hint — provide additional context for failed stories, then re-expand
   Abort — stop plan generation
+  Edit outline — change the outline and re-expand only what the edit affects   [interactive mode only]
 ```
 
-After:
+After: `plugins/aimi-engineering/commands/references/plan/phase-3d-validate-retry.md:58`
 ```
-Couldn't finish detailing N of your stories:
-<list of failed idx + title>
-
-What would you like to do?
-  Skip them — continue without these N stories
-  Add more detail — give extra context, then retry just these
-  Stop — cancel this planning run
-```
-
-Checkable: grep the block for `Pass 2|expansion|story-merge` (case-insensitive) — zero matches; every internal pipeline-stage name is replaced with plain language.
-
-### 2. Untranslated jargon — Greenfield Foundation Gate options
-
-Source: `plan.md:1278-1281` — real, quoted verbatim in the original Portuguese (`"Pular — planejar sem foundation"`, et al.); translated into English below per the Adaptive Language Rule above and this file's own English-only convention.
-
-Before:
-```
-[foundationMode=greenfield] Accept — use the proposed architecture
-[foundationMode=brownfield] Accept — capture the existing conventions
-Adjust — describe changes
-Skip — plan without foundation
+What changes for you: N of your planned stories could not be written, so the plan either tries them again, leaves them out, or stops, and that decides which planned work reaches your task list.
+Stories that failed: <list of failed idx + title>
+Not started because they need a story that failed: <idx + title> (needs <idx>)
+How should the plan handle the stories that failed?
+Options:
+Retry with more detail (Recommended) — Without a retry the failed stories and every story that needs them leave the plan, and one more try with extra context from you is the cheapest way to keep them. If wrong, you spend a round on stories that may fail again; nothing is written yet, so every other option is still open afterwards.
+Continue without them — Planning goes on with the stories that were written. If wrong, the failed stories and the stories that need them are missing from your task list; running the plan again brings them back.
+Abort — Planning stops and no task list is written this run. If wrong, the stories that did succeed are discarded too; running the plan again starts over.
+Change the story list — Edit the list of planned stories and only the stories your change affects are written again. If wrong, a story you reword or remove is no longer planned the way it was; you can change the list again.  [interactive mode only]
 ```
 
-After:
+Checkable: `scripts/tests/test_choice_examples.py` checks that the After equals the live `choice` block at its cited line and that the Before equals the text at the cited commit; it fails when the live block drifts from the After.
+
+### 2. Reviewing the proposed architecture
+
+Before: `9da8db6945f3:plugins/aimi-engineering/commands/references/plan/phase-1-9-decision-and-recording.md:29`
 ```
 [foundationMode=greenfield] Accept — use the proposed architecture
 [foundationMode=brownfield] Accept — capture the existing conventions
 Adjust — describe changes
-Skip — plan without reviewing the proposed architecture first
+Skip — plan without a foundation
 ```
 
-Checkable: no bare internal feature name ("foundation") appears in an option's text without a plain-language gloss in the same clause.
+After: `plugins/aimi-engineering/commands/references/plan/phase-1-9-decision-and-recording.md:31`
+```
+What changes for you: the plan either builds on an architecture proposed for this new project or leaves each story to choose its own layout, and that decides how consistent the new code is.
+Should the plan use the proposed architecture?
+Options:
+Accept (Recommended) — The project is new, so one shared architecture now keeps every story consistent. If wrong, stories follow a layout you would not have picked; nothing is written until the stories run, and planning again changes it.
+Adjust — Describe your changes and the proposal is redrafted before you decide.
+Skip — Plan without reviewing the proposed architecture first. If wrong, each story picks its own layout and the code may end up inconsistent; planning again brings the proposal back.
+```
+
+Checkable: `scripts/tests/test_choice_examples.py` checks that the After equals the live `choice` block at its cited line and that the Before equals the text at the cited commit; it fails when the live block drifts from the After.
 
 ### 3. Untranslated jargon — outline warning preamble
 
