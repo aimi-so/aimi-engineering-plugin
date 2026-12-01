@@ -114,7 +114,7 @@ find_aimi_root() {
 # Only the values of the flags in _PATH_ARG_FLAGS are candidates, plus the
 # bare positional arguments of the verbs in _PATH_ARG_POSITIONAL_VERBS (never
 # the value of a flag); a story id, a reason or a branch name is never touched.
-_PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve "
+_PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve --workdir --env-file "
 _PATH_ARG_POSITIONAL_VERBS=" archive-task research-lookup extract-sections extract-prototype-sections index-prototype-anchors measure-command-file inspect-prototype-kit import-prototype-kit "
 _rebase_invocation_relative_args() {
   local verb="$1"; shift
@@ -2839,14 +2839,14 @@ cmd_acknowledge_evidence() {
 # must be able to record its own verdict. Every vocabulary rule is tasks.py's
 # and runs before the document is read; only --review is confined here, ahead
 # of the lock, the way every path that arrives as a CLI argument is.
-# Usage: usage-validation-record --status <passed|failing|skipped> [flags] [--tasks-file <path>]
+# Usage: usage-validation-record --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [flags] [--tasks-file <path>]
 cmd_usage_validation_record() {
   local tasks_file positional=() remaining=() op_args=() review=""
   local args=("$@")
   local i=0 n=${#args[@]}
   while [ "$i" -lt "$n" ]; do
     case "${args[$i]}" in
-      --status|--kind|--reason|--rounds|--findings-json)
+      --status|--kind|--reason|--rounds|--findings-json|--validator)
         op_args+=("${args[$i]}")
         i=$((i + 1))
         op_args+=("${args[$i]:-}")
@@ -2862,7 +2862,7 @@ cmd_usage_validation_record() {
   _parse_positional_tasks_file tasks_file positional "${remaining[@]}"
 
   if [ "${#positional[@]}" -gt 0 ]; then
-    echo "Usage: aimi-cli.sh usage-validation-record --status <passed|failing|skipped> [--kind <kind>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>] [--tasks-file <path>]" >&2
+    echo "Usage: aimi-cli.sh usage-validation-record --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [--kind <kind>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>] [--tasks-file <path>]" >&2
     exit 1
   fi
 
@@ -12248,7 +12248,7 @@ cmd_bookkeeping_resolve() {
     --config "$config" --root "$root" --project "$project"
 }
 
-# usage-recipe-record --project <key> (--serve <cmd> | --cli <cmd>) [flags]
+# usage-recipe-record --project <key> (--serve <cmd> | --cli <cmd> | --agent-transport <t> ...) [flags]
 # usage-recipe-get --project <key>
 # usage-recipe-sources --project <key> [--project <key>]...
 #
@@ -12270,14 +12270,23 @@ _usage_recipe_flags() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --project) ;;
-      --serve|--cli|--setup|--cleanup|--port|--ready|--login|--login-url|--browser|--external-services)
+      --agent-only)
+        # The one valueless flag: a record that merges agent fields instead of replacing.
+        if [ "$mode" != "record" ]; then
+          echo "Error: $verb: unknown flag: $1" >&2
+          exit 1
+        fi
+        _USAGE_RECIPE_ARGS+=("$1")
+        shift
+        continue ;;
+      --serve|--cli|--setup|--cleanup|--port|--ready|--login|--login-url|--browser|--external-services|--agent-transport|--agent-entry|--agent-state-read|--agent-store|--agent-env|--simulation)
         if [ "$mode" != "record" ]; then
           echo "Error: $verb: unknown flag: $1" >&2
           exit 1
         fi ;;
       *)
         echo "Error: $verb: unknown flag: $1" >&2
-        echo "Usage: aimi-cli.sh $verb --project <key>$([ "$mode" = record ] && echo ' (--serve <cmd> | --cli <cmd>) [--setup <cmd>]... [--cleanup <cmd>]... [--port <n>] [--ready <url>] [--login none|manual] [--login-url <url>] [--browser agent-browser|chrome] [--external-services <text>]')" >&2
+        echo "Usage: aimi-cli.sh $verb --project <key>$([ "$mode" = record ] && echo ' (--serve <cmd> | --cli <cmd> | --agent-transport stdio|http|harness --agent-entry <cmd|url> --agent-state-read <cmd>) [--setup <cmd>]... [--cleanup <cmd>]... [--port <n>] [--ready <url>] [--login none|manual] [--login-url <url>] [--browser agent-browser|chrome] [--external-services <text>] [--agent-store <text>] [--agent-env <NAME>]... [--simulation <tool>=<value>]... [--agent-only]')" >&2
         exit 1 ;;
     esac
     if [ $# -lt 2 ]; then
@@ -12491,6 +12500,127 @@ cmd_usage_env_down() {
   manager=$(_usage_env_manager usage-env-down) || exit 1
   python3 "$(_aimi_script_py usage_env.py)" down --aimi-root "${AIMI_DIR%/.aimi}" \
     --manager "$manager" --run "$run"
+}
+
+# usage-spawn --evidence-dir <dir> --workdir <dir> --command "<plain command>"
+#             [--wait [--timeout <1-600>]] [--env-file <path>] [--pass <NAME>]...
+# usage-sweep --evidence-dir <dir>
+#
+# Start a command, or stop everything started, with nothing the operator holds
+# leaking into it and nothing it starts outliving the run. Bash owns the flags,
+# check_python3 and the first confinement of each path argument; scripts/
+# usage_proc.py owns every rule after that (the allow-listed environment, the
+# plain-command rule, the record under <evidence-dir>/processes, the sweep's
+# identity checks). --evidence-dir, --workdir and --env-file are path arguments:
+# each is confined here, before python3 starts, with a message that names the
+# verb, and again in the module. Both verbs refuse without python3 -- a degraded
+# answer would read as "nothing is running". Neither is in the auto-approve
+# hook: starting and stopping processes must keep prompting.
+_usage_proc_confine() {
+  local verb="$1" flag="$2" value="$3"
+  if [ -z "$value" ]; then
+    echo "Error: $verb: $flag requires a value" >&2
+    exit 1
+  fi
+  if ! path_within_project "$value"; then
+    echo "Error: $verb: $flag escapes the project: $value" >&2
+    exit 1
+  fi
+}
+
+cmd_usage_spawn() {
+  local -a py_args=()
+  local flag
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --evidence-dir|--workdir|--env-file|--command|--timeout|--pass)
+        flag="$1"
+        if [ $# -lt 2 ]; then
+          echo "Error: usage-spawn: $flag requires a value" >&2
+          exit 1
+        fi
+        case "$flag" in
+          --evidence-dir|--workdir|--env-file) _usage_proc_confine usage-spawn "$flag" "$2" ;;
+        esac
+        py_args+=("$flag" "$2")
+        shift 2 ;;
+      --wait) py_args+=(--wait); shift ;;
+      *)
+        echo "Error: usage-spawn: unknown flag: $1" >&2
+        echo "Usage: aimi-cli.sh usage-spawn --evidence-dir <dir> --workdir <dir> --command \"<cmd>\" [--wait [--timeout <1-600>]] [--env-file <path>] [--pass <NAME>]..." >&2
+        exit 1 ;;
+    esac
+  done
+  check_python3
+  python3 "$(_aimi_script_py usage_proc.py)" spawn --aimi-root "${AIMI_DIR%/.aimi}" \
+    ${py_args[@]+"${py_args[@]}"}
+}
+
+cmd_usage_sweep() {
+  local evidence=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --evidence-dir)
+        if [ $# -lt 2 ]; then
+          echo "Error: usage-sweep: --evidence-dir requires a value" >&2
+          exit 1
+        fi
+        _usage_proc_confine usage-sweep --evidence-dir "$2"
+        evidence="$2"
+        shift 2 ;;
+      *)
+        echo "Error: usage-sweep: unknown flag: $1" >&2
+        echo "Usage: aimi-cli.sh usage-sweep --evidence-dir <dir>" >&2
+        exit 1 ;;
+    esac
+  done
+  if [ -z "$evidence" ]; then
+    echo "Error: usage-sweep: --evidence-dir is required" >&2
+    exit 1
+  fi
+  check_python3
+  python3 "$(_aimi_script_py usage_proc.py)" sweep --aimi-root "${AIMI_DIR%/.aimi}" \
+    --evidence-dir "$evidence"
+}
+
+# mcp-call --evidence-dir <dir> (--command "<plain command>" --workdir <abs dir>
+#          | --url <loopback URL>) --input <requests.json> [--label <name>]
+#          [--timeout <1-120>] [--env-file <path>] [--pass <NAME>]...
+#
+# Call a product's MCP tools over the protocol and keep a redacted transcript.
+# Bash owns the flags, check_python3 and the first confinement of each path
+# argument; scripts/mcp_client.py owns every rule after that (the request list,
+# era detection, the loopback rule, redaction, the transcript, the server's
+# process group). --evidence-dir, --workdir, --env-file and --input are path
+# arguments, confined here before python3 starts with a message that names the
+# verb. A --command server is started through usage_proc.spawn, so it is
+# scrubbed, recorded and stopped like any usage-spawn process. The verb refuses
+# without python3, and is not in the auto-approve hook: it starts processes.
+cmd_mcp_call() {
+  local -a py_args=()
+  local flag
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --evidence-dir|--workdir|--env-file|--input|--command|--url|--label|--timeout|--pass)
+        flag="$1"
+        if [ $# -lt 2 ]; then
+          echo "Error: mcp-call: $flag requires a value" >&2
+          exit 1
+        fi
+        case "$flag" in
+          --evidence-dir|--workdir|--env-file|--input) _usage_proc_confine mcp-call "$flag" "$2" ;;
+        esac
+        py_args+=("$flag" "$2")
+        shift 2 ;;
+      *)
+        echo "Error: mcp-call: unknown flag: $1" >&2
+        echo "Usage: aimi-cli.sh mcp-call --evidence-dir <dir> (--command \"<cmd>\" --workdir <abs dir> [--env-file <path>] [--pass <NAME>]... | --url <loopback URL>) --input <requests.json> [--label <name>] [--timeout <1-120>]" >&2
+        exit 1 ;;
+    esac
+  done
+  check_python3
+  python3 "$(_aimi_script_py mcp_client.py)" --aimi-root "${AIMI_DIR%/.aimi}" \
+    ${py_args[@]+"${py_args[@]}"}
 }
 
 # Check whether the first-run model-selection prompt should be shown.
@@ -17395,12 +17525,14 @@ cmd_roadmap_record_visual_gate() {
 cmd_roadmap_record_usage_validation() {
   local feature="" phase_id="" status="" kind="" reason="" review="" rounds="" findings=""
   local has_kind=0 has_reason=0 has_rounds=0 has_findings=0
+  local validator="" has_validator=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
       --feature) shift; feature="${1:-}" ;;
       --phase) shift; phase_id="${1:-}" ;;
       --status) shift; status="${1:-}" ;;
+      --validator) shift; validator="${1:-}"; has_validator=1 ;;
       --kind) shift; kind="${1:-}"; has_kind=1 ;;
       --reason) shift; reason="${1:-}"; has_reason=1 ;;
       --review) shift; review="${1:-}" ;;
@@ -17424,6 +17556,7 @@ cmd_roadmap_record_usage_validation() {
 
   check_python3
   local extra_args=()
+  [ "$has_validator" -eq 1 ] && extra_args+=(--validator "$validator")
   [ "$has_kind" -eq 1 ] && extra_args+=(--kind "$kind")
   [ "$has_reason" -eq 1 ] && extra_args+=(--reason "$reason")
   [ -n "$review" ] && extra_args+=(--review "$review")
@@ -17641,6 +17774,68 @@ cmd_unverified_screens() {
   # One crossing for both forms; a reader, so no lock.
   check_python3
   python3 "$(_aimi_script_py unverified_screens.py)" "$op" "${op_args[@]}"
+}
+
+# The agent-facing files a run's diff touched: tool definitions and MCP
+# configuration added or modified since the merge-base of --base and HEAD. A
+# read: no lock, nothing written, one crossing into usage_agent_diff.py. It
+# refuses without python3, because a count of 0 that is only a missing
+# interpreter would read as "no agent surface touched". --project defaults to
+# the caller's own directory, as the branch verbs do. The patterns, the ignore
+# rules and the merge-base resolution live in the module.
+cmd_usage_agent_diff() {
+  local usage="Usage: aimi-cli.sh usage-agent-diff --base <ref> [--project <dir>]"
+  local base="" project_dir="" have_base=0
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --base) have_base=1; shift; base="${1:-}" ;;
+      --project) shift; project_dir="${1:-}" ;;
+      *)
+        echo "Error: usage-agent-diff: unknown flag: $1" >&2
+        echo "$usage" >&2
+        exit 1
+        ;;
+    esac
+    [ $# -gt 0 ] && shift
+  done
+
+  if [ "$have_base" -eq 0 ] || [ -z "$base" ]; then
+    echo "Error: usage-agent-diff: --base is required" >&2
+    echo "$usage" >&2
+    exit 1
+  fi
+  # The ref reaches git; hold it to the set branch-divergence holds a branch
+  # name to, which also keeps a leading "-" from being read as an option.
+  local safe='^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$'
+  if ! [[ "$base" =~ $safe ]] || [[ "$base" == *..* ]]; then
+    echo "Error: usage-agent-diff: invalid base ref name: $base" >&2
+    exit 1
+  fi
+
+  [ -n "$project_dir" ] || project_dir=$(_caller_project_dir)
+  [ -n "$project_dir" ] || project_dir="$PWD"
+  if [ ! -d "$project_dir" ]; then
+    echo "Error: usage-agent-diff: project directory does not exist: $project_dir" >&2
+    exit 1
+  fi
+  project_dir=$(resolve_path "$project_dir")
+  # The same confinement test validate_path_in_project runs, spelled here so the
+  # refusal names this verb.
+  if ! path_within_project "$project_dir"; then
+    echo "Error: usage-agent-diff: project path escapes the project root: $project_dir" >&2
+    exit 1
+  fi
+  if ! git -C "$project_dir" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "Error: usage-agent-diff: not a git repository: $project_dir" >&2
+    exit 1
+  fi
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "Error: usage-agent-diff: python3 is required and is not installed" >&2
+    exit 1
+  fi
+  python3 "$(_aimi_script_py usage_agent_diff.py)" --project "$project_dir" --base "$base"
 }
 
 # The audit findings a plan left open (metadata.auditOpen), for /aimi:execute's
@@ -18747,7 +18942,7 @@ COMMANDS:
                               is the phase-aggregate completed-story count; the gate stops
                               honoring it when that count changes. Refuses (writes nothing)
                               in agent mode or with an empty --reason. Idempotent.
-    usage-validation-record --status <passed|failing|skipped> [--kind <not-applicable|unable-to-evaluate|disabled-by-operator>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>] [--tasks-file <path>]
+    usage-validation-record --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [--kind <not-applicable|unable-to-evaluate|disabled-by-operator>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>] [--tasks-file <path>]
                               Record metadata.usageValidation {status, kind?, reason?, review?,
                               rounds, findings?, recordedAt} in one locked crossing, replacing
                               any earlier record, and print it. --kind goes with skipped and
@@ -19328,10 +19523,13 @@ COMMANDS:
                               "recorded" or "unchanged". Refuses an unsafe command
                               or key, an unreadable config and a config tracked by
                               git; needs python3.
-    usage-recipe-record --project <key> (--serve <cmd> | --cli <cmd>) [--setup <cmd>]...
-                        [--cleanup <cmd>]... [--port <n>] [--ready <url>]
+    usage-recipe-record --project <key> (--serve <cmd> | --cli <cmd> | --agent-transport <t> ...)
+                        [--setup <cmd>]... [--cleanup <cmd>]... [--port <n>] [--ready <url>]
                         [--login none|manual] [--login-url <url>]
                         [--browser agent-browser|chrome] [--external-services <text>]
+                        [--agent-transport stdio|http|harness --agent-entry <cmd|url>
+                         --agent-state-read <cmd> [--agent-store <text>] [--agent-env <NAME>]...]
+                        [--simulation <tool>=<value>]... [--agent-only]
                               Record how the whole product comes up at
                               usage.recipe[<key>] of .aimi/config.json (same key rule as
                               deps-recipe-record). --serve needs --ready; --port, --ready,
@@ -19339,8 +19537,16 @@ COMMANDS:
                               plain (no ; | & $ < > or backtick, at most 512 chars, at most
                               20 setup and 20 cleanup steps); ready and login url are a
                               /-path or an http(s) loopback URL; port is 1024-65535. No
-                              default is filled in. Prints {status, project, recipe, config};
-                              status is "recorded" or "unchanged". Needs python3.
+                              default is filled in. An agent channel (transport, entry,
+                              state-read, optional store name and up to 20 env names) lets a
+                              recipe have no --serve and no --cli; --agent-entry is a plain
+                              command (stdio, harness) or a loopback http(s) URL (http), and
+                              the store is a name that is never run. --simulation maps a tool
+                              to a plain command or env var name (up to 50), beside any recipe.
+                              --agent-only merges: it replaces only the agent channel and/or
+                              simulations the call states and keeps every other stored field;
+                              it refuses any non-agent recipe flag. Prints {status, project,
+                              recipe, config}; status is "recorded" or "unchanged". Needs python3.
     usage-recipe-get --project <key>
                               Print {status, project, recipe} for a recorded recipe,
                               {status:"absent", recipe:null} for none, and
@@ -19392,6 +19598,53 @@ COMMANDS:
                               must lie inside the layout; a state file git tracks is refused.
                               Prints {run,status:"down",cleanupFailed,stopped};
                               {run,status:"absent"} for an unknown run. Needs python3.
+    usage-spawn --evidence-dir <dir> --workdir <dir> --command "<cmd>"
+                [--wait [--timeout <1-600>]] [--env-file <path>] [--pass <NAME>]...
+                              Start a plain command (none of ; | & $ < > a backtick or a
+                              newline; first word on PATH; run as argv, no shell) in its own
+                              process group with <workdir> as its directory and stdout and
+                              stderr in a log under <dir>/processes. It sees only PATH, LANG,
+                              and HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME,
+                              XDG_STATE_HOME and TMPDIR inside a fresh aimi-usage- directory
+                              under the system temp directory, plus each --pass NAME read
+                              from --env-file (KEY=VALUE lines); no value is printed or
+                              recorded. Without --wait prints {pid,pgid,record,log,home} at
+                              once and leaves it running; the record is <dir>/processes/<pid>.json.
+                              --wait runs it to completion (default --timeout 60 s; past it the
+                              group is killed) and prints {pid,exitCode,timedOut,log,durationMs},
+                              exit 0 whatever the command's status. <dir> must lie in .aimi/;
+                              refuses at exit 1, starting nothing, naming usage-spawn and the
+                              cause. Needs python3.
+    usage-sweep --evidence-dir <dir>
+                              Stop every group recorded under <dir>/processes (SIGTERM, then
+                              SIGKILL; children included), remove each spawn's temporary root
+                              and record. Prints {swept,orphaned,gone,refused}: orphaned is a
+                              group whose leader had exited but still had members, gone one
+                              with nothing left, refused a record whose pid now runs another
+                              command or that git tracks (never signalled). Env:
+                              AIMI_USAGE_SWEEP_GRACE (SIGTERM grace, 5 s). Needs python3.
+    mcp-call --evidence-dir <dir> (--command "<cmd>" --workdir <abs dir> | --url <url>)
+             --input <requests.json> [--label <name>] [--timeout <1-120>]
+             [--env-file <path>] [--pass <NAME>]...
+                              Call a product's MCP tools over the protocol, standard library
+                              only. --input is a JSON array of 1 to 60 requests, each
+                              {"method":"tools/list"} or {"method":"tools/call","name":<tool>,
+                              "arguments":<any JSON, sent verbatim>}. --command starts the
+                              server through the usage-spawn rules (scrubbed environment,
+                              own process group, record under <dir>/processes) in <workdir>
+                              and stops it at the end; --pass NAME with --env-file hands it
+                              named variables, no value printed. --url is a loopback http(s)
+                              URL the client only POSTs to, nothing started. Sends
+                              server/discover first: a result or a modern error selects the
+                              modern era, anything else or no answer the legacy initialize
+                              handshake. Saves <dir>/transcripts/<label>.json with every
+                              secret replaced by [REDACTED] and prints {era, protocolVersion,
+                              transport, pid, transcript, responses[], stdoutNoise[]}; each
+                              response has index, method, name and an outcome of result,
+                              tool-error, protocol-error, timeout, server-exit or not-sent.
+                              Every server behaviour is an answer at exit 0; only a bad
+                              invocation exits 1, naming mcp-call and the cause. Env:
+                              AIMI_MCP_SHUTDOWN_GRACE (stdin-close grace, 3 s). Needs python3.
     models-prompt-check       Check whether the model-selection prompt should be shown.
                               Per-host decision:
                               - prompt when the config file is missing entirely (always
@@ -20144,7 +20397,7 @@ COMMANDS:
                               or re-verified phase carries one record, never two.
                               A phase id absent from roadmap.json is refused,
                               naming the id and the roadmap path.
-    roadmap-record-usage-validation --feature <slug> --phase <id> --status <passed|failing|skipped> [--kind <not-applicable|unable-to-evaluate|disabled-by-operator>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>]
+    roadmap-record-usage-validation --feature <slug> --phase <id> --status <passed|failing|skipped> [--validator <usage|agent-consumer>] [--kind <not-applicable|unable-to-evaluate|disabled-by-operator>] [--reason <text>] [--review <path>] [--rounds <n>] [--findings-json <json>]
                               Locked read-modify-write. Replaces
                               phases[].usageValidation whole with {status, kind?,
                               reason?, review?, rounds, findings?, recordedAt}; a
@@ -20190,6 +20443,13 @@ COMMANDS:
                               stories[]}; count 0 with a reason when a usage record is
                               passed or failing, or the phase visual gate is passed or
                               accepted. Needs python3.
+    usage-agent-diff --base <ref> [--project <dir>]
+                              Read-only. The tool-definition and MCP-configuration files
+                              the diff since the merge-base of <ref> and HEAD added or
+                              modified (committed or not; deletions, renames' old paths,
+                              test and vendor paths are ignored). Prints {project, base,
+                              mergeBase, count, files[{path, category}]}, category
+                              mcp-config or tool-definition. Needs python3.
     usage-validation-verdict --required-file <path> --evidence-dir <dir> [--reproduced <key>]... [--accepted <key>]...
                               Read-only. Reads the validator's final message on stdin,
                               takes only its LAST fenced usage_validation_verdict
@@ -20668,6 +20928,9 @@ main() {
     usage-env-up) shift; cmd_usage_env_up "$@" ;;
     usage-env-status) shift; cmd_usage_env_status "$@" ;;
     usage-env-down) shift; cmd_usage_env_down "$@" ;;
+    usage-spawn) shift; cmd_usage_spawn "$@" ;;
+    usage-sweep) shift; cmd_usage_sweep "$@" ;;
+    mcp-call) shift; cmd_mcp_call "$@" ;;
     outline-shift) shift; cmd_outline_shift "$@" ;;
     split-detect)      shift; cmd_split_detect "$@" ;;
     roadmap-init)          shift; cmd_roadmap_init "$@" ;;
@@ -20686,6 +20949,7 @@ main() {
     usage-validation-required) shift; cmd_usage_validation_required "$@" ;;
     usage-validation-get) shift; cmd_usage_validation_get "$@" ;;
     unverified-screens) shift; cmd_unverified_screens "$@" ;;
+    usage-agent-diff) shift; cmd_usage_agent_diff "$@" ;;
     audit-open) shift; cmd_audit_open "$@" ;;
     usage-validation-verdict) shift; cmd_usage_validation_verdict "$@" ;;
     write-review)         shift; cmd_write_review "$@" ;;

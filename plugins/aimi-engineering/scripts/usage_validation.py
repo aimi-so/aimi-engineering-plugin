@@ -10,7 +10,13 @@ every skip says why:
 Both print one JSON object:
 
   required, skipKind, reason, surfaceSource, askUndeclared, members, projects,
-  recipeRecorded, surfaces, charters, specs
+  recipeRecorded, surfaces, charters, specs, validators
+
+A story gets at most one usage charter (`CH-`, from its first covering web or cli
+surface) and at most one agent charter (`AG-`, from every covering mcp, agent-cli
+or api surface). Each charter names its `validator`: `usage` or `agent-consumer`.
+`validators` holds one part per validator, `{required, skipKind, reason,
+charters}`; the top-level answer is required when any part is.
 
 `members` counts the tasks files that were READ (a split phase counts each);
 `projects` is the sorted distinct story `project`, `.` when a story has none.
@@ -24,7 +30,8 @@ names what stayed unvalidated):
   2. no readable member                   -> unable-to-evaluate
   3. no surface                           -> not-applicable (an unreadable
                                              member makes it unable-to-evaluate)
-  4. a surface with no recorded recipe    -> unable-to-evaluate
+  4. a usage surface with no recorded recipe -> unable-to-evaluate (the usage
+                                             part only: an agent surface needs none)
   5. otherwise                            -> required
 
 IMPORT ORDER. This module imports `roadmap` at module scope and `tasks` inside
@@ -49,6 +56,15 @@ import usage_recipe as U
 
 VERB = "usage-validation-required"
 SURFACE_KINDS = ("web", "cli")
+AGENT_SURFACE_KINDS = ("mcp", "agent-cli", "api")
+AGENT_CHARTER_PREFIX = "AG-"
+USAGE_VALIDATOR = "usage"
+AGENT_VALIDATOR = "agent-consumer"
+MCP_TOOLS_MAX = 50
+MCP_TOOL_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+COMMAND_MAXLEN = 512
+COMMAND_FORBIDDEN = ";|&$<>`"
+API_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
 TITLE_MAXLEN = 200
 REASON_MAXLEN = 500
 ENV_SWITCH = "AIMI_USAGE_VALIDATION"
@@ -61,7 +77,7 @@ MAX_FINDINGS = 200
 MAX_EVIDENCE = 10
 HEURISTICS = tuple("H" + str(n) for n in range(1, 11)) + ("S", "F", "D", "P", "O", "T")
 FINDING_KINDS = ("bug", "decision", "unmapped")
-EVIDENCE_TYPES = ("screenshot", "console", "network", "command")
+EVIDENCE_TYPES = ("screenshot", "console", "network", "command", "transcript")
 RATINGS = ("severity", "frequency", "impact", "persistence")
 TEXT_MAXLEN = 1000
 KEY_PATTERN = re.compile(r"^[^:/\s]+:[1-9][0-9]*:(?:H10|H[1-9]|S|F|D|P|O|T)$")
@@ -156,6 +172,55 @@ def is_screen_story(story):
     return U.is_loopback_origin(url)
 
 
+def _agent_entry_problem(entry):
+    """Why a declared agent-surface entry is unusable, or None when it is well
+    formed. The rules are the ones phase-4-usage-surfaces.md states."""
+    kind = entry.get("kind")
+    if kind == "mcp":
+        tools = entry.get("tools")
+        if not isinstance(tools, list) or not tools:
+            return "tools must be a non-empty list"
+        if len(tools) > MCP_TOOLS_MAX:
+            return "tools holds more than " + str(MCP_TOOLS_MAX) + " names"
+        if not all(isinstance(t, str) and MCP_TOOL_PATTERN.match(t) for t in tools):
+            return "a tool name does not match " + MCP_TOOL_PATTERN.pattern
+        if len(set(tools)) != len(tools):
+            return "tools holds a duplicate name"
+        return None
+    if kind == "agent-cli":
+        command = entry.get("command")
+        if not isinstance(command, str) or command.strip() == "":
+            return "command must be a non-empty string"
+        if len(command) > COMMAND_MAXLEN:
+            return "command is longer than " + str(COMMAND_MAXLEN) + " characters"
+        if any(c in COMMAND_FORBIDDEN or ord(c) < 32 or ord(c) == 127 for c in command):
+            return "command is not one plain command"
+        return None
+    if kind == "api":
+        if entry.get("method") not in API_METHODS:
+            return "method is not one of " + ", ".join(API_METHODS)
+        path = entry.get("path")
+        if (not isinstance(path, str) or not path.startswith("/") or path.startswith("//")
+                or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in path)):
+            return "path must be a /-prefixed path with no origin and no whitespace"
+        return None
+    return "unknown agent surface kind"
+
+
+def _agent_fields(entry):
+    """One agent entry's own fields, as an AG- charter lists it."""
+    kind = entry["kind"]
+    fields = {"kind": kind}
+    if kind == "mcp":
+        fields["tools"] = list(entry["tools"])
+    elif kind == "agent-cli":
+        fields["command"] = entry["command"]
+    else:
+        fields["method"] = entry["method"]
+        fields["path"] = entry["path"]
+    return fields
+
+
 def _declared(metadata):
     """The declared usageSurfaces of one member: None when the key is absent,
     otherwise the list of well-formed entries (possibly empty)."""
@@ -171,14 +236,19 @@ def _declared(metadata):
             _advise("a usageSurfaces entry is not an object, dropped")
             continue
         kind = entry.get("kind")
-        if kind not in SURFACE_KINDS:
+        if kind not in SURFACE_KINDS and kind not in AGENT_SURFACE_KINDS:
             _advise("a usageSurfaces entry of kind " + repr(_clean(kind, 40) if isinstance(kind, str) else kind)
-                    + " is neither web nor cli, dropped")
+                    + " is not one of " + ", ".join(SURFACE_KINDS + AGENT_SURFACE_KINDS) + ", dropped")
             continue
         stories = entry.get("stories")
         if not isinstance(stories, list):
             _advise("a usageSurfaces entry names no stories list, dropped")
             continue
+        if kind in AGENT_SURFACE_KINDS:
+            problem = _agent_entry_problem(entry)
+            if problem is not None:
+                _advise("a usageSurfaces entry of kind " + kind + " is malformed (" + problem + "), dropped")
+                continue
         copy = dict(entry)
         copy["source"] = "declared"
         entries.append(copy)
@@ -248,6 +318,7 @@ def _answer(paths, anchor, label):
             projects.add(_report_project(story) or ".")
 
     surfaces = []
+    agent_surface_count = 0
     charters = []
     covered_projects = set()
     prototype_paths = []
@@ -276,13 +347,22 @@ def _answer(paths, anchor, label):
                 }]
 
         # A surface counts only for the stories that actually completed.
+        # A story's usage charter comes from its first covering web or cli
+        # surface; its agent charter lists every covering agent surface.
         owner = {}
+        agent_owner = {}
         for surface in member_surfaces:
             covering = [s for s in surface.get("stories") or [] if isinstance(s, str) and s in done]
             if covering:
                 surfaces.append(surface)
+                is_agent = surface.get("kind") in AGENT_SURFACE_KINDS
+                if is_agent:
+                    agent_surface_count += 1
                 for story_id in covering:
-                    owner.setdefault(story_id, surface)
+                    if is_agent:
+                        agent_owner.setdefault(story_id, []).append(surface)
+                    else:
+                        owner.setdefault(story_id, surface)
 
         deferred = {}
         for entry in report.get("skipped") or []:
@@ -298,32 +378,46 @@ def _answer(paths, anchor, label):
 
         infix = _qualifier(tasks, position, len(read))
         prefix = "CH-" + infix + "-" if infix is not None else "CH-"
+        agent_prefix = AGENT_CHARTER_PREFIX + infix + "-" if infix is not None else AGENT_CHARTER_PREFIX
         for story in _stories(tasks):
             sid = story.get("id")
             if not isinstance(sid, str) or sid not in done:
                 continue
             project = _report_project(story) or "."
-            charter = {
-                "id": prefix + sid,
-                "kind": None,
-                "story": sid,
-                "title": _clean(story.get("title"), TITLE_MAXLEN),
-                "tasksFile": path,
-                "project": project,
-            }
-            if sid in deferred:
-                charter["kind"] = "deferred-verification"
-                charter["mandatory"] = True
-                charter["reason"] = deferred[sid]
-            elif sid in owner:
-                charter["kind"] = owner[sid]["kind"]
-            else:
-                continue
-            if sid in owner:
-                covered_projects.add(project)
-                surface = owner[sid]
-                charter["surface"] = surface.get("url") if surface["kind"] == "web" else surface.get("command")
-            charters.append(charter)
+            title = _clean(story.get("title"), TITLE_MAXLEN)
+            if sid in deferred or sid in owner:
+                charter = {
+                    "id": prefix + sid,
+                    "kind": None,
+                    "story": sid,
+                    "title": title,
+                    "tasksFile": path,
+                    "project": project,
+                    "validator": USAGE_VALIDATOR,
+                }
+                if sid in deferred:
+                    charter["kind"] = "deferred-verification"
+                    charter["mandatory"] = True
+                    charter["reason"] = deferred[sid]
+                else:
+                    charter["kind"] = owner[sid]["kind"]
+                if sid in owner:
+                    covered_projects.add(project)
+                    surface = owner[sid]
+                    charter["surface"] = surface.get("url") if surface["kind"] == "web" else surface.get("command")
+                charters.append(charter)
+            if sid in agent_owner:
+                covering = agent_owner[sid]
+                charters.append({
+                    "id": agent_prefix + sid,
+                    "kind": covering[0]["kind"],
+                    "story": sid,
+                    "title": title,
+                    "tasksFile": path,
+                    "project": project,
+                    "validator": AGENT_VALIDATOR,
+                    "surfaces": [_agent_fields(e) for e in covering],
+                })
 
         metadata = tasks.get("metadata") if isinstance(tasks, dict) else None
         if isinstance(metadata, dict):
@@ -348,29 +442,57 @@ def _answer(paths, anchor, label):
         source = "none"
     ask_undeclared = bool(read) and source == "none"
 
-    recipe_recorded = bool(surfaces) and all(
+    usage_surface_count = len(surfaces) - agent_surface_count
+    # The recipe is read over the projects of usage charters alone: an agent
+    # surface is validated without one.
+    recipe_recorded = all(
         _recipe_recorded(root, project) for project in sorted(covered_projects)
     ) if covered_projects else False
 
-    if os.environ.get(ENV_SWITCH) == "off":
-        skip, reason = "disabled-by-operator", ENV_SWITCH + "=off"
-    elif not read:
-        skip, reason = "unable-to-evaluate", "no readable tasks file"
-    elif not surfaces:
+    def no_surface_skip(noun):
         if unreadable:
-            skip = "unable-to-evaluate"
-            reason = str(unreadable) + " tasks file(s) could not be read and no surface was found in the rest"
-        else:
-            skip = "not-applicable"
-            reason = "no completed story delivers a declared usage surface"
-            if source == "none":
-                reason = "no usage surface declared and no completed screen story carries a web url"
-    elif not recipe_recorded:
-        skip, reason = "unable-to-evaluate", "no usage recipe recorded"
+            return ("unable-to-evaluate",
+                    str(unreadable) + " tasks file(s) could not be read and no surface was found in the rest")
+        if noun == "usage" and source == "none":
+            return ("not-applicable", "no usage surface declared and no completed screen story carries a web url")
+        return ("not-applicable", "no completed story delivers a declared " + noun + " surface")
+
+    usage_skip = agent_skip = None
+    usage_reason = agent_reason = ""
+    if os.environ.get(ENV_SWITCH) == "off":
+        usage_skip = agent_skip = "disabled-by-operator"
+        usage_reason = agent_reason = ENV_SWITCH + "=off"
+    elif not read:
+        usage_skip = agent_skip = "unable-to-evaluate"
+        usage_reason = agent_reason = "no readable tasks file"
     else:
-        skip = None
-        reason = (str(len(surfaces)) + " usage surface(s) from " + source + " across "
-                  + str(len(read)) + " tasks file(s), recipe recorded")
+        if not usage_surface_count:
+            usage_skip, usage_reason = no_surface_skip("usage")
+        elif not recipe_recorded:
+            usage_skip, usage_reason = "unable-to-evaluate", "no usage recipe recorded"
+        else:
+            usage_reason = (str(usage_surface_count) + " usage surface(s) from " + source + " across "
+                            + str(len(read)) + " tasks file(s), recipe recorded")
+        if not agent_surface_count:
+            agent_skip, agent_reason = no_surface_skip("agent")
+        else:
+            agent_reason = (str(agent_surface_count) + " agent surface(s) from declared across "
+                            + str(len(read)) + " tasks file(s), no recipe needed")
+
+    parts = {
+        USAGE_VALIDATOR: (usage_skip, usage_reason, sum(1 for c in charters if c["validator"] == USAGE_VALIDATOR)),
+        AGENT_VALIDATOR: (agent_skip, agent_reason, sum(1 for c in charters if c["validator"] == AGENT_VALIDATOR)),
+    }
+    validators = {
+        name: {"required": part_skip is None, "skipKind": part_skip,
+               "reason": _clean(part_reason, REASON_MAXLEN), "charters": count}
+        for name, (part_skip, part_reason, count) in parts.items()
+    }
+    required_parts = [reason for skip_kind, reason, _count in parts.values() if skip_kind is None]
+    if required_parts:
+        skip, reason = None, "; ".join(required_parts)
+    else:
+        skip, reason = usage_skip, usage_reason
 
     return {
         "required": skip is None,
@@ -388,6 +510,7 @@ def _answer(paths, anchor, label):
             "designSpec": design_spec,
             "prototypePaths": prototype_paths,
         },
+        "validators": validators,
     }
 
 
@@ -461,6 +584,19 @@ def _need(obj, key, kind, where):
     return value
 
 
+def _parse_channel(value):
+    """The optional `channel` object {transport, entry, stateRead}, the shape of
+    the recipe's agentChannel; any other shape names `channel`."""
+    if not isinstance(value, dict):
+        raise _Unusable("block.channel must be an object")
+    if value.get("transport") not in ("stdio", "http", "harness"):
+        raise _Unusable("block.channel.transport must be stdio, http or harness")
+    for key in ("entry", "stateRead"):
+        if not isinstance(value.get(key), str):
+            raise _Unusable("block.channel." + key + " must be a string")
+    return {key: value[key] for key in ("transport", "entry", "stateRead")}
+
+
 def _parse_block(body):
     try:
         block = json.loads(body)
@@ -476,6 +612,9 @@ def _parse_block(body):
         raise _Unusable("block.exploratoryActions must not be negative")
     if "summary" in block and not isinstance(block["summary"], str):
         raise _Unusable("block.summary must be a string")
+    channel = None
+    if "channel" in block:
+        channel = _parse_channel(block["channel"])
     if len(charters) > MAX_CHARTERS:
         raise _Unusable("block.charters has more than " + str(MAX_CHARTERS) + " entries")
     if len(findings) > MAX_FINDINGS:
@@ -486,6 +625,7 @@ def _parse_block(body):
 
     status = {}
     reasons = {}
+    classes = {}
     for i, charter in enumerate(charters):
         where = "block.charters[" + str(i) + "]"
         if not isinstance(charter, dict):
@@ -503,8 +643,12 @@ def _parse_block(body):
             raise _Unusable(where + ".reason must be a string")
         if st == "blocked" and not (isinstance(reason, str) and reason.strip() != ""):
             raise _Unusable(where + ".reason is required when the charter is blocked")
+        reason_class = charter.get("reasonClass", "product")
+        if reason_class not in ("environment", "product"):
+            raise _Unusable(where + ".reasonClass must be environment or product")
         status[cid] = st
         reasons[cid] = reason if isinstance(reason, str) else ""
+        classes[cid] = reason_class
 
     parsed = []
     seen = set()
@@ -538,15 +682,15 @@ def _parse_block(body):
             if not isinstance(entry, dict):
                 raise _Unusable(where + ".evidence[" + str(j) + "] must be an object")
             if entry.get("type") not in EVIDENCE_TYPES:
-                raise _Unusable(where + ".evidence[" + str(j) + "].type must be screenshot, console, network or command")
+                raise _Unusable(where + ".evidence[" + str(j) + "].type must be screenshot, console, network, command or transcript")
         key = cid + ":" + str(step) + ":" + heuristic
         if key in seen:
             raise _Unusable(where + " repeats finding key " + repr(_clean(key, 80)))
         seen.add(key)
         parsed.append({"key": key, "charterId": cid, "step": step, "heuristic": heuristic, "kind": kind,
                        "ratings": ratings, "texts": texts, "evidence": evidence})
-    return {"status": status, "reasons": reasons, "findings": parsed, "origins": origins,
-            "actions": actions, "summary": block.get("summary")}
+    return {"status": status, "reasons": reasons, "classes": classes, "findings": parsed, "origins": origins,
+            "actions": actions, "summary": block.get("summary"), "channel": channel}
 
 
 def _evidence_counts(entry, evidence_dir):
@@ -579,7 +723,7 @@ def _evidence_counts(entry, evidence_dir):
 
 def _verdict_answer(outcome, reason, planned, executed=0, blocked_list=(), actions=0,
                     bugs=(), decisions=(), unmapped=(), unconfirmed=(), reported=(),
-                    unevidenced=(), dropped=0, summary=None):
+                    unevidenced=(), dropped=0, summary=None, environment_list=(), channel=None):
     return {
         "outcome": outcome,
         "reason": _clean(reason, REASON_MAXLEN),
@@ -592,6 +736,9 @@ def _verdict_answer(outcome, reason, planned, executed=0, blocked_list=(), actio
         "reported": list(reported),
         "unevidenced": list(unevidenced),
         "blockedCharters": list(blocked_list),
+        "environmentBlocked": list(environment_list),
+        "channel": ({key: _clean(channel[key], 300) for key in ("transport", "entry", "stateRead")}
+                    if isinstance(channel, dict) else None),
         "droppedEvidence": dropped,
         "summary": _clean(summary, TEXT_MAXLEN) if isinstance(summary, str) else "",
     }
@@ -610,8 +757,11 @@ def usage_validation_verdict(message, planned_ids, evidence_dir, reproduced=(), 
     THE BLOCK (the one place its schema is written). Only the LAST fenced block
     tagged `usage_validation_verdict` is read; it is one JSON object:
 
-      charters          [{id, status "executed"|"blocked", reason}], at most 100;
-                        ids unique; reason required when blocked
+      charters          [{id, status "executed"|"blocked", reason, reasonClass}],
+                        at most 100; ids unique; reason required when blocked
+                        reasonClass  optional "environment" | "product" (absent
+                                   means product); honoured as environment only
+                                   for a planned charter whose id starts AG-
       findings          [{charterId, step, heuristic, kind, severity, frequency,
                           impact, persistence, title, expected, observed,
                           evidence}], at most 200
@@ -621,16 +771,20 @@ def usage_validation_verdict(message, planned_ids, evidence_dir, reproduced=(), 
                         kind       "bug" | "decision" | "unmapped"
                         severity, frequency, impact, persistence   integers 0-4
                         evidence   at most 10 of {type "screenshot"|"console"|
-                                   "network"|"command", path, exitCode}
+                                   "network"|"command"|"transcript", path,
+                                   exitCode}
       origins           [str], every origin the validator drove
       exploratoryActions  integer >= 0
       summary           optional str
+      channel           optional {transport "stdio"|"http"|"harness", entry,
+                        stateRead}, the shape of the recipe's agentChannel; the
+                        answer's `channel` is it sanitized, or null
 
     A `verdict` key is never read. A finding's key is
     <charterId>:<step>:<heuristic>, computed here. An evidence entry counts only
     for a relative path with no .. segment, crossing no symlink, naming an
     existing regular file under <evidence_dir>, and a command entry also needs an
-    integer exitCode; the rest are dropped and tallied in droppedEvidence. A
+    integer exitCode (a transcript needs none); the rest are dropped and tallied in droppedEvidence. A
     bug or decision rated 3 or 4 with no counted entry is capped to severity 2
     (capped true, ratedSeverity kept) and listed in `unevidenced`, never in
     `reported`: it does not block, and it is never silently downgraded either,
@@ -638,8 +792,11 @@ def usage_validation_verdict(message, planned_ids, evidence_dir, reproduced=(), 
 
     OUTCOME, first match winning: tooling-failed (unusable block, no charter
     planned or reported, or a non-loopback origin), unable-to-evaluate (no
-    planned charter executed), fails (a blocking bug or decision, or a planned
-    charter blocked or absent), pass."""
+    planned charter executed), fails (a blocking bug or decision, a planned
+    charter blocked for a product reason, or a planned charter absent),
+    unable-to-evaluate (one or more planned charters blocked by the
+    environment; they are listed in `environmentBlocked`, never in
+    `blockedCharters`, and `counts.blocked` counts product blocks only), pass."""
     planned = []
     for cid in planned_ids:
         if isinstance(cid, str) and cid not in planned:
@@ -703,23 +860,32 @@ def usage_validation_verdict(message, planned_ids, evidence_dir, reproduced=(), 
             reported.append(item)
 
     executed = sum(1 for cid in planned if status.get(cid) == "executed")
-    blocked_list = []
+    blocked_list, environment_list = [], []
     for cid in planned:
         if cid not in status:
             blocked_list.append({"id": cid, "reason": "not reported"})
         elif status[cid] == "blocked":
-            blocked_list.append({"id": cid, "reason": _clean(block["reasons"][cid], REASON_MAXLEN)})
+            entry = {"id": cid, "reason": _clean(block["reasons"][cid], REASON_MAXLEN)}
+            # The class is the validator's claim, honoured only for an agent
+            # charter, which the planned id says and the block cannot.
+            if block["classes"][cid] == "environment" and cid.startswith("AG-"):
+                environment_list.append(entry)
+            else:
+                blocked_list.append(entry)
 
     common = dict(planned=n_planned, executed=executed, blocked_list=blocked_list,
                   actions=block["actions"], bugs=bugs, decisions=decisions, unmapped=unmapped,
                   unconfirmed=unconfirmed, reported=reported, unevidenced=unevidenced, dropped=dropped,
-                  summary=block["summary"])
+                  summary=block["summary"], environment_list=environment_list, channel=block["channel"])
     if executed == 0:
         return _verdict_answer("unable-to-evaluate", "no planned charter was executed", **common)
     if bugs or decisions or blocked_list:
         return _verdict_answer("fails", str(len(bugs)) + " blocking bug(s), " + str(len(decisions))
                                + " blocking decision(s), " + str(len(blocked_list)) + " planned charter(s) blocked or absent",
                                **common)
+    if environment_list:
+        return _verdict_answer("unable-to-evaluate", str(len(environment_list))
+                               + " planned charter(s) blocked by the environment, not by the product", **common)
     reason = "every planned charter executed, no blocking finding"
     if unevidenced:
         reason += ", " + str(len(unevidenced)) + " severe finding(s) with no evidence file left for a person"

@@ -48,7 +48,7 @@ ANSWER = {
 }
 
 
-def run_verdict(tmp_path, shell, phase_mode, accepted="", reproduced="", review="", verdict_exit=0):
+def run_verdict(tmp_path, shell, phase_mode, accepted="", reproduced="", review="", verdict_exit=0, review_kind=None, round_no="1"):
     log = tmp_path / "cli.log"
     (tmp_path / "answer.json").write_text(json.dumps(ANSWER), encoding="utf-8")
     cli = tmp_path / "stub-cli.sh"
@@ -63,9 +63,10 @@ def run_verdict(tmp_path, shell, phase_mode, accepted="", reproduced="", review=
     script = tmp_path / "block.sh"
     script.write_text(
         'AIMI_CLI="%s"\n' % cli
-        + 'USAGE_ROUND="1"\nUSAGE_REQUIRED_FILE="/p/required.json"\nUSAGE_EVIDENCE_DIR="/p/ev"\n'
+        + 'USAGE_ROUND="%s"\nUSAGE_REQUIRED_FILE="/p/required.json"\nUSAGE_EVIDENCE_DIR="/p/ev"\n' % round_no
         + 'USAGE_PHASE_MODE="%s"\nUSAGE_FEATURE="feat"\nUSAGE_PHASE_ID="2"\nUSAGE_REVIEW="%s"\n' % (phase_mode, review)
         + 'USAGE_TASKS_FILE="/p/.aimi/tasks/run-tasks.json"\n'
+        + ('USAGE_REVIEW_KIND="%s"\n' % review_kind if review_kind else "")
         + "USAGE_ACCEPTED=$(cat <<'E1'\n%s\nE1\n)\n" % accepted
         + "USAGE_REPRODUCED=$(cat <<'E2'\n%s\nE2\n)\n" % reproduced
         + "USAGE_MESSAGE=$(cat <<'E3'\nraw validator message\nE3\n)\n"
@@ -102,6 +103,24 @@ def test_verdict_block_reuses_a_known_review_and_writes_nothing(tmp_path, shell)
     out, calls = run_verdict(tmp_path, shell, "true", review=".aimi/reviews/first.md")
     assert not any(c.startswith("write-review") for c in calls)
     assert "review=.aimi/reviews/first.md" in out
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_verdict_block_names_the_agent_consumer_review(tmp_path, shell):
+    # The agent-consumer step reuses this block with its own review kind, at round 0.
+    for phase_mode, want in (
+        ("false", "write-review --kind agent-usage-validation-r0 --tasks-file /p/.aimi/tasks/run-tasks.json"),
+        ("true", "write-review --feature feat --phase 2 --kind agent-usage-validation-r0"),
+    ):
+        sub = tmp_path / phase_mode
+        sub.mkdir()
+        _, calls = run_verdict(sub, shell, phase_mode, review_kind="agent-usage-validation", round_no="0")
+        assert calls[0] == want
+    # Left unset, the block issues the call it always did.
+    unset = tmp_path / "unset"
+    unset.mkdir()
+    _, calls = run_verdict(unset, shell, "false", round_no="0")
+    assert calls[0] == "write-review --kind usage-validation-r0 --tasks-file /p/.aimi/tasks/run-tasks.json"
 
 
 @pytest.mark.parametrize("shell", SHELLS)

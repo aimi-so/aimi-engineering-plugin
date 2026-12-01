@@ -47,7 +47,7 @@
 # commands/references/context-budget.md for the classification this budget
 # backs.
 
-execute.md	36864
+execute.md	40960
 references/execute/phase-completion-creates-verification.md	32768
 references/execute/phase-completion-handoff-and-mark.md	24576
 references/execute/phase-completion-offer-pull-request.md	28672
@@ -80,3 +80,5 @@ agents/research/aimi-learnings-researcher.md	20480
 agents/research/aimi-design-bundle-researcher.md	20480
 agents/review/aimi-cross-story-auditor.md	24576
 references/user-communication.md	20480
+references/execute/step-4-usage-validation.md	20480
+references/execute/phase-completion-usage-validation.md	20480

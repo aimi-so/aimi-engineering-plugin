@@ -351,6 +351,8 @@ USAGE_READ_VERBS = [
     "unverified-screens --tasks-file .aimi/tasks.json",
     "unverified-screens --feature f --phase 1",
     "unverified-screens",
+    "usage-agent-diff --base main",
+    "usage-agent-diff --base origin/main --project .",
     "audit-open --tasks-file .aimi/tasks.json",
     "audit-open",
     "inspect-prototype-kit .aimi/kit",
@@ -367,6 +369,9 @@ USAGE_PROMPTING_VERBS = [
     "usage-recipe-record --project . --serve 'npm run dev' --ready /",
     "usage-env-up --run run-1 --repo .",
     "usage-env-down --run run-1",
+    "usage-spawn --evidence-dir .aimi/evidence --workdir . --command 'sleep 1'",
+    "usage-sweep --evidence-dir .aimi/evidence",
+    "mcp-call --evidence-dir .aimi/evidence --url http://127.0.0.1:3000/mcp --input .aimi/requests.json",
     "usage-validation-record --status passed",
     "roadmap-record-usage-validation --feature f --phase 1 --status passed",
 ]

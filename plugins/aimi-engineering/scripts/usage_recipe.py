@@ -16,11 +16,21 @@ Three ops:
          [--cleanup C]... [--port N] [--ready URL] [--login none|manual]
          [--login-url URL] [--browser agent-browser|chrome]
          [--external-services TEXT]
+         [--agent-transport stdio|http|harness --agent-entry C --agent-state-read C
+          [--agent-store TEXT] [--agent-env NAME]...] [--simulation TOOL=VALUE]...
+         [--agent-only]
   get    --config <path> --project <key>
   sources --aimi-root <dir> --project <key> [--project <key>]...
 
 The wrapper in aimi-cli.sh owns the flags, `check_python3` and the lock; this
 module makes the whole read-merge-write inside that lock, in one crossing.
+
+A recipe may carry an agent channel (how an agent-facing surface is called for
+real: transport, entry, how to read its state, a named local store and the
+environment variables it takes) and per-tool simulations. With a channel a recipe
+needs neither --serve nor --cli. `--agent-only` merges instead of replacing: over
+a stored recipe it replaces only the agentChannel and/or simulations the call
+states and leaves every other stored field as it was.
 
 NO DEFAULT IS EVER FILLED IN. A field the person did not supply is absent from
 the entry and from the output, so each consumer states its own default.
@@ -58,7 +68,17 @@ LOGIN_METHODS = ("none", "manual")
 BROWSERS = ("agent-browser", "chrome")
 
 # The entry's field order, which is also the order of its keys on disk.
-ENTRY_FIELDS = ("setup", "serve", "cli", "port", "ready", "login", "browser", "cleanup", "externalServices")
+ENTRY_FIELDS = ("setup", "serve", "cli", "port", "ready", "login", "browser", "cleanup", "externalServices",
+                "agentChannel", "simulations")
+# The two agent fields: the only ones `--agent-only` may write.
+AGENT_FIELDS = ("agentChannel", "simulations")
+
+TRANSPORTS = ("stdio", "http", "harness")
+STORE_MAXLEN = 200
+ENV_MAX = 20
+SIMULATIONS_MAX = 50
+ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
 def _command(value, label):
@@ -156,6 +176,95 @@ def _loopback_url(value, label):
     return value
 
 
+def _agent_url(value, label):
+    """An http(s) URL is_loopback_origin accepts; the refusal names the host."""
+    if not isinstance(value, str) or not value.strip():
+        raise Refusal("%s is blank" % label)
+    if len(value) > URL_MAXLEN:
+        raise Refusal("%s is longer than %d characters" % (label, URL_MAXLEN))
+    if D._has_control(value) or any(c.isspace() for c in value) or "\\" in value:
+        raise Refusal("%s holds whitespace, a backslash or a control character" % label)
+    if not is_loopback_origin(value):
+        try:
+            host = urlsplit(value).hostname
+        except ValueError:
+            host = None
+        raise Refusal(
+            "%s (host %s) must be an http(s) URL on localhost, 127.0.0.1 or [::1] "
+            "with no userinfo, because the run may only contact loopback origins"
+            % (label, host or "(none)")
+        )
+    return value
+
+
+def _agent_channel(value, stored):
+    """Validate an agentChannel object; return it normalised, keys in order."""
+    if not isinstance(value, dict):
+        raise Refusal("%s is not an object" % ("agentChannel" if stored else "--agent-transport"))
+    unknown = [k for k in value if k not in ("transport", "entry", "stateRead", "store", "env")]
+    if unknown:
+        raise Refusal("agentChannel holds an unknown field: %s" % str(unknown[0])[:64])
+
+    def lab(flag, field):
+        return "agentChannel." + field if stored else flag
+
+    transport = value.get("transport")
+    if transport not in TRANSPORTS:
+        raise Refusal("%s must be one of: %s" % (lab("--agent-transport", "transport"), ", ".join(TRANSPORTS)))
+    out = {"transport": transport}
+    for field, flag in (("entry", "--agent-entry"), ("stateRead", "--agent-state-read")):
+        if field not in value:
+            raise Refusal("%s needs %s" % (lab("--agent-transport", "transport"), lab(flag, field)))
+    if transport == "http":
+        out["entry"] = _agent_url(value["entry"], lab("--agent-entry", "entry"))
+    else:
+        out["entry"] = _command(value["entry"], lab("--agent-entry", "entry"))
+    out["stateRead"] = _command(value["stateRead"], lab("--agent-state-read", "stateRead"))
+    if "store" in value:
+        label = lab("--agent-store", "store")
+        text = value["store"]
+        if not isinstance(text, str) or not text.strip():
+            raise Refusal("%s is blank" % label)
+        text = text.strip()
+        if len(text) > STORE_MAXLEN:
+            raise Refusal("%s is longer than %d characters" % (label, STORE_MAXLEN))
+        if D._has_control(text):
+            raise Refusal("%s holds a control character" % label)
+        out["store"] = text
+    if "env" in value:
+        label = lab("--agent-env", "env")
+        names = value["env"]
+        if not isinstance(names, list) or not names:
+            raise Refusal("%s is not a non-empty list" % label)
+        if len(names) > ENV_MAX:
+            raise Refusal("%s has more than %d names" % (label, ENV_MAX))
+        seen = []
+        for name in names:
+            if not isinstance(name, str) or not ENV_NAME_RE.match(name):
+                raise Refusal("%s holds a name that is not an environment variable name: %s" % (label, str(name)[:64]))
+            if name in seen:
+                raise Refusal("%s names %s more than once" % (label, name))
+            seen.append(name)
+        out["env"] = seen
+    return out
+
+
+def _simulations(value, stored):
+    """Validate the simulations map {tool: command-or-env-name}."""
+    label = "simulations" if stored else "--simulation"
+    if not isinstance(value, dict) or not value:
+        raise Refusal("%s is not a non-empty object" % label)
+    if len(value) > SIMULATIONS_MAX:
+        raise Refusal("%s has more than %d entries" % (label, SIMULATIONS_MAX))
+    out = {}
+    for tool, sim in value.items():
+        if not isinstance(tool, str) or not TOOL_NAME_RE.match(tool):
+            raise Refusal("%s holds a tool name that does not match %s: %s"
+                          % (label, TOOL_NAME_RE.pattern, str(tool)[:64]))
+        out[tool] = _command(sim, ("simulations." + tool) if stored else ("--simulation " + tool))
+    return out
+
+
 def validate_entry(entry, stored=False):
     """Validate a recipe given as the entry's own dict; return it normalised.
 
@@ -217,9 +326,14 @@ def validate_entry(entry, stored=False):
         if D._has_control(text):
             raise Refusal("%s holds a control character" % label)
         out["externalServices"] = text
+    if "agentChannel" in entry:
+        out["agentChannel"] = _agent_channel(entry["agentChannel"], stored)
+    if "simulations" in entry:
+        out["simulations"] = _simulations(entry["simulations"], stored)
 
-    if "serve" not in out and "cli" not in out:
-        raise Refusal("a recipe needs %s or %s" % (lab("--serve", "serve"), lab("--cli", "cli")))
+    if "serve" not in out and "cli" not in out and "agentChannel" not in out:
+        raise Refusal("a recipe needs %s, %s or %s"
+                      % (lab("--serve", "serve"), lab("--cli", "cli"), lab("--agent-transport", "agentChannel")))
     if "serve" not in out:
         needing = [(f, n) for f, n in (("--port", "port"), ("--ready", "ready"), ("--login", "login"), ("--browser", "browser")) if n in out]
         if needing:
@@ -240,10 +354,30 @@ def _usage_recipes(doc, config):
     return recipes
 
 
-def record(config, project, entry):
-    """Record <entry> under usage.recipe[<project>]; return the report."""
+def _merge_agent_fields(stored, partial):
+    """The stored entry with only the agent fields <partial> states replaced."""
+    merged = dict(stored)
+    for field in AGENT_FIELDS:
+        if field in partial:
+            merged[field] = partial[field]
+    return merged
+
+
+def record(config, project, entry, agent_only=False):
+    """Record <entry> under usage.recipe[<project>]; return the report.
+
+    With <agent_only>, <entry> holds only agent fields and is merged into the
+    stored recipe; the read, the merge and the write all happen in this call."""
     key = D.validate_key(project)
-    recipe = validate_entry(entry)
+    if agent_only:
+        partial = {}
+        if "agentChannel" in entry:
+            partial["agentChannel"] = _agent_channel(entry["agentChannel"], False)
+        if "simulations" in entry:
+            partial["simulations"] = _simulations(entry["simulations"], False)
+        recipe = None
+    else:
+        recipe = validate_entry(entry)
     if D.config_is_tracked(config):
         raise Refusal(
             "%s is tracked by git, so a recipe recorded there would not be trusted; "
@@ -251,6 +385,16 @@ def record(config, project, entry):
         )
     doc = D._read_config(config)
     recipes = _usage_recipes(doc, config)
+    if agent_only:
+        stored = recipes.get(key) if isinstance(recipes, dict) else None
+        if stored is None:
+            recipe = validate_entry(partial)
+        else:
+            try:
+                stored = validate_entry(stored, stored=True)
+            except Refusal as exc:
+                raise Refusal("usage.recipe[%s] in %s is invalid: %s" % (key, config, exc))
+            recipe = validate_entry(_merge_agent_fields(stored, partial))
 
     report = {"status": "recorded", "project": key, "recipe": recipe, "config": config}
     if isinstance(recipes, dict) and recipes.get(key) == recipe:
@@ -289,16 +433,31 @@ _SINGLE = {
     "--config": "config", "--project": "project", "--serve": "serve", "--cli": "cli",
     "--port": "port", "--ready": "ready", "--login": "login", "--login-url": "login-url",
     "--browser": "browser", "--external-services": "externalServices",
+    "--agent-transport": "agent-transport", "--agent-entry": "agent-entry",
+    "--agent-state-read": "agent-state-read", "--agent-store": "agent-store",
 }
-_REPEATED = {"--setup": "setup", "--cleanup": "cleanup"}
+_REPEATED = {"--setup": "setup", "--cleanup": "cleanup", "--agent-env": "agent-env", "--simulation": "simulation"}
+_FLAG_OF = {v: k for k, v in list(_SINGLE.items()) + list(_REPEATED.items())}
+# The one valueless flag.
+_AGENT_ONLY = "--agent-only"
+# The flags `--agent-only` accepts beside --config and --project.
+AGENT_FLAGS = ("--agent-transport", "--agent-entry", "--agent-state-read", "--agent-store", "--agent-env", "--simulation")
+# The recipe flags it refuses, in the order a refusal names them.
+_NON_AGENT_KEYS = ("setup", "serve", "cli", "port", "ready", "login", "login-url", "browser", "cleanup", "externalServices")
 
 
 def _parse(args, verb, allowed):
     """Split argv into single-valued flags and repeated ones; a bad flag raises."""
-    single, repeated = {}, {"setup": [], "cleanup": []}
+    single, repeated = {}, {name: [] for name in _REPEATED.values()}
     i = 0
     while i < len(args):
         flag = args[i]
+        if flag == _AGENT_ONLY and flag in allowed:
+            if "agent-only" in single:
+                raise Refusal("%s was given more than once" % flag)
+            single["agent-only"] = True
+            i += 1
+            continue
         if flag not in allowed or i + 1 >= len(args):
             raise Refusal("unknown or incomplete flag: %s" % flag)
         value = args[i + 1]
@@ -334,15 +493,49 @@ def _entry_from_flags(single, repeated):
         entry["cleanup"] = repeated["cleanup"]
     if "externalServices" in single:
         entry["externalServices"] = single["externalServices"]
+    given = [k for k in ("agent-transport", "agent-entry", "agent-state-read", "agent-store") if k in single]
+    if repeated["agent-env"]:
+        given.append("agent-env")
+    if given:
+        if "agent-transport" not in single:
+            raise Refusal("%s needs --agent-transport" % _FLAG_OF[given[0]])
+        channel = {"transport": single["agent-transport"]}
+        for key, field in (("agent-entry", "entry"), ("agent-state-read", "stateRead"), ("agent-store", "store")):
+            if key in single:
+                channel[field] = single[key]
+        if repeated["agent-env"]:
+            channel["env"] = repeated["agent-env"]
+        entry["agentChannel"] = channel
+    if repeated["simulation"]:
+        sims = {}
+        for raw in repeated["simulation"]:
+            tool, sep, value = raw.partition("=")
+            if not sep or not tool or not value:
+                raise Refusal("--simulation needs <tool>=<value>: %s" % raw[:64])
+            if not TOOL_NAME_RE.match(tool):
+                raise Refusal("--simulation tool name does not match %s: %s" % (TOOL_NAME_RE.pattern, tool[:64]))
+            if tool in sims:
+                raise Refusal("--simulation names %s more than once" % tool)
+            sims[tool] = value
+        entry["simulations"] = sims
     return entry
 
 
 def _op_record(args):
     try:
-        single, repeated = _parse(args, RECORD_VERB, set(_SINGLE) | set(_REPEATED))
+        single, repeated = _parse(args, RECORD_VERB, set(_SINGLE) | set(_REPEATED) | {_AGENT_ONLY})
         if not single.get("config"):
             raise Refusal("--config is required")
-        report = record(single["config"], single.get("project"), _entry_from_flags(single, repeated))
+        agent_only = "agent-only" in single
+        if agent_only:
+            for key in _NON_AGENT_KEYS:
+                if key in single or repeated.get(key):
+                    raise Refusal("%s cannot be combined with %s" % (_AGENT_ONLY, _FLAG_OF[key]))
+        entry = _entry_from_flags(single, repeated)
+        if agent_only and not entry:
+            raise Refusal("%s needs a channel flag (%s) or --simulation"
+                          % (_AGENT_ONLY, ", ".join(AGENT_FLAGS[:-1])))
+        report = record(single["config"], single.get("project"), entry, agent_only)
     except Refusal as exc:
         sys.stderr.write("Error: %s: %s\n" % (RECORD_VERB, exc))
         return 1

@@ -147,3 +147,124 @@ def test_an_unable_to_evaluate_skip_overwrites_anything_but_failing(previous):
     req = U.parse_request(["--status", "skipped", "--kind", "unable-to-evaluate", "--reason", "env down"], P)
     action, rec = U.build_record(req, previous)
     assert action == "write" and rec["kind"] == "unable-to-evaluate"
+
+
+# ---------------------------------------------------------------------------
+# one part per validator
+# ---------------------------------------------------------------------------
+
+SKIP_NA = ["--kind", "not-applicable", "--reason", "no agent surface"]
+
+
+def _part(validator, status, *extra, previous=None):
+    argv = ["--validator", validator, "--status", status, *extra]
+    if status == "skipped" and "--kind" not in extra:
+        argv += SKIP_NA
+    action, record = U.build_record(U.parse_request(argv, P), previous)
+    assert action == "write"
+    return record
+
+
+@pytest.mark.parametrize("argv", [["--validator", "ux"], ["--validator", ""], ["--validator"]])
+def test_validator_part_refuses_a_bad_value(capsys, argv):
+    got = argv[1] if len(argv) > 1 else ""
+    assert _refusal(capsys, U.parse_request, ["--status", "passed"] + argv, P) == (
+        P + "--validator must be one of usage|agent-consumer, got: " + got + "\n")
+
+
+def test_validator_part_writes_in_either_order():
+    a = _part("usage", "passed")
+    ab = _part("agent-consumer", "skipped", previous=a)
+    assert ab["status"] == "passed" and "kind" not in ab and "reason" not in ab
+    assert ab["validators"]["usage"]["status"] == "passed"
+    assert ab["validators"]["agent-consumer"] == {
+        "status": "skipped", "kind": "not-applicable", "reason": "no agent surface", "rounds": 0}
+    b = _part("agent-consumer", "skipped")
+    assert b["status"] == "skipped" and b["kind"] == "not-applicable"
+    ba = _part("usage", "passed", previous=b)
+    assert ba["status"] == "passed" and set(ba["validators"]) == {"usage", "agent-consumer"}
+    assert list(ab) == ["status", "rounds", "validators", "recordedAt"]
+
+
+def test_validator_part_legacy_failing_record_stays_failing():
+    legacy = {"status": "failing", "reason": "login broken", "rounds": 2}
+    rec = _part("agent-consumer", "passed", previous=legacy)
+    assert rec["status"] == "failing" and rec["reason"] == "usage: login broken" and rec["rounds"] == 2
+    assert rec["validators"]["usage"] == {"status": "failing", "reason": "login broken", "rounds": 2}
+    assert rec["validators"]["agent-consumer"]["status"] == "passed"
+
+
+def test_validator_part_keeps_a_failing_part():
+    stored = _part("agent-consumer", "failing", "--reason", "tool lies")
+    req = U.parse_request(["--validator", "agent-consumer", "--status", "skipped",
+                           "--kind", "unable-to-evaluate", "--reason", "env down"], P)
+    assert U.build_record(req, stored) == ("keep", stored)
+    assert U.kept_answer(stored, req) == {
+        "kept": "failing",
+        "requested": {"status": "skipped", "kind": "unable-to-evaluate", "reason": "env down",
+                      "validator": "agent-consumer"},
+        "usageValidation": stored,
+    }
+    # The other validator's failing part is not this part: nothing is kept.
+    other = U.parse_request(["--validator", "usage", "--status", "skipped",
+                             "--kind", "unable-to-evaluate", "--reason", "env down"], P)
+    action, rec = U.build_record(other, stored)
+    assert action == "write" and rec["status"] == "failing"
+    # A legacy failing record is the usage part.
+    legacy = {"status": "failing", "reason": "r", "rounds": 0}
+    assert U.build_record(other, legacy)[0] == "keep"
+    assert U.build_record(U.parse_request(["--validator", "agent-consumer", "--status", "skipped",
+                                           "--kind", "unable-to-evaluate", "--reason", "x"], P), legacy)[0] == "write"
+
+
+@pytest.mark.parametrize("usage_kind,agent_kind,expected", [
+    ("unable-to-evaluate", "disabled-by-operator", "unable-to-evaluate"),
+    ("unable-to-evaluate", "not-applicable", "unable-to-evaluate"),
+    ("disabled-by-operator", "not-applicable", "disabled-by-operator"),
+    ("not-applicable", "disabled-by-operator", "disabled-by-operator"),
+    ("not-applicable", "not-applicable", "not-applicable"),
+])
+def test_validator_part_skip_kind_strength_and_joined_reason(usage_kind, agent_kind, expected):
+    first = _part("usage", "skipped", "--kind", usage_kind, "--reason", "u-why")
+    rec = _part("agent-consumer", "skipped", "--kind", agent_kind, "--reason", "a-why", previous=first)
+    assert rec["status"] == "skipped" and rec["kind"] == expected
+    carrying = [n for n, k in (("usage", usage_kind), ("agent-consumer", agent_kind)) if k == expected]
+    reasons = {"usage": "u-why", "agent-consumer": "a-why"}
+    assert rec["reason"] == "; ".join(n + ": " + reasons[n] for n in carrying)
+    long_first = _part("usage", "skipped", "--kind", "not-applicable", "--reason", "x" * 1990)
+    capped = _part("agent-consumer", "skipped", "--kind", "not-applicable", "--reason", "y" * 1990, previous=long_first)
+    assert len(capped["reason"]) == U.REASON_MAXLEN
+
+
+def test_validator_part_recomputes_rounds_review_and_recorded_at():
+    first = _part("usage", "passed", "--rounds", "3", "--review", "usage.md")
+    first["recordedAt"] = "2000-01-01T00:00:00Z"
+    second = _part("agent-consumer", "passed", "--rounds", "1", previous=first)
+    assert second["rounds"] == 3 and second["review"] == "usage.md"
+    assert second["recordedAt"] != "2000-01-01T00:00:00Z"
+    assert second["validators"]["agent-consumer"] == {"status": "passed", "rounds": 1}
+    third = _part("agent-consumer", "passed", "--rounds", "5", "--review", "agent.md", previous=second)
+    assert third["rounds"] == 5 and third["review"] == "agent.md"
+
+
+def test_validator_part_findings_merge_and_cap():
+    previous = {"status": "failing", "reason": "r", "rounds": 0, "findings": {
+        "CH-1": {"status": "open"}, "CH-2": {"status": "accepted", "reason": "known"},
+        "AG-1": {"status": "open"}, "AG-2": {"status": "fixed"}, "X-1": {"status": "open"}}}
+    rec = _part("usage", "failing", "--reason", "again", "--findings-json", '{"CH-9":{"status":"open"}}',
+                previous=previous)
+    assert list(rec["findings"]) == ["CH-9", "CH-2", "AG-1", "AG-2", "X-1"]
+    rec = _part("agent-consumer", "failing", "--reason", "again", "--findings-json", '{"AG-9":{"status":"open"}}',
+                previous=previous)
+    assert list(rec["findings"]) == ["AG-9", "CH-1", "CH-2", "X-1"]
+    many = json.dumps({"CH-%d" % i: {"status": "open"} for i in range(250)})
+    capped = _part("usage", "passed", "--findings-json", many, previous=previous)
+    assert len(capped["findings"]) == U.FINDINGS_MAX
+
+
+def test_validator_part_flagless_write_replaces_the_parts():
+    both = _part("agent-consumer", "failing", "--reason", "bad", previous=_part("usage", "passed"))
+    assert "validators" in both
+    action, rec = U.build_record(U.parse_request(["--status", "passed"], P), both)
+    assert action == "write" and "validators" not in rec
+    assert list(rec) == ["status", "rounds", "recordedAt"]

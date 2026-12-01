@@ -23,7 +23,7 @@ area live under `docs/dev/`; read the one that matches what you are about to cha
 | `docs/dev/review.md` | `commands/review.md` or an agent under `agents/review/` (why the request is read as it is, why these reviewers, the shared closing sections) |
 | `docs/dev/story-executor.md` | `skills/story-executor/SKILL.md`, the worker's brief, or how a command spawns it; `metadata.prototypeHandoffPaths` and how step 0b reads the handoff beside a prototype |
 | `docs/dev/tasks-schema.md` | the `tasks.json` shape or a validator over it |
-| `docs/dev/usage-validation.md` | the usage-validation gate: `commands/references/execute/*usage-validation*.md`, the `usage-*` verbs, `aimi-usage-validator`, `AIMI_USAGE_VALIDATION`, the `usageValidation` records, `unverified-screens` and the run-end Unverified Screen Stop |
+| `docs/dev/usage-validation.md` | the usage-validation gate: `commands/references/execute/*usage-validation*.md`, the `usage-*` verbs, `mcp-call`, `aimi-usage-validator`, `aimi-agent-consumer-validator`, `AIMI_USAGE_VALIDATION`, the `usageValidation` records, `unverified-screens` and the run-end Unverified Screen Stop |
 | `docs/dev/jq-census.md` | a `jq` call in `aimi-cli.sh` or under `commands/` (the principle stays below) |
 
 ## Versioning Requirements
@@ -129,10 +129,10 @@ For a root whose status is `needs-recipe`, `commands/references/dependency-setup
 
 ## Usage Validation
 
-A run that delivered a usable surface is judged by using it: `aimi-usage-validator` walks charters through the product brought up from a recorded recipe, after the Phase Visual Gate (phase mode) or after Finalize (flat run). The flow, the `usage-*` verbs, the records and the skip kinds are in `docs/dev/usage-validation.md`; read it before touching any of them.
+A run that delivered a usable surface is judged by using it: `aimi-usage-validator` walks charters through the product brought up from a recorded recipe, and `aimi-agent-consumer-validator` calls the tools of an agent surface (`mcp`, `agent-cli`, `api`) for real and judges by the state it reads back, after the Phase Visual Gate (phase mode) or after Finalize (flat run). The flow, the `usage-*` verbs, the records and the skip kinds are in `docs/dev/usage-validation.md`; read it before touching any of them.
 
 - A skip is never a pass: every one records a kind (`not-applicable`, `unable-to-evaluate`, `disabled-by-operator`) and a reason. `AIMI_USAGE_VALIDATION=off` records `disabled-by-operator`.
-- The five read-only verbs (`usage-recipe-get`, `usage-env-status`, `usage-validation-required`, `usage-validation-verdict`, `usage-validation-get`) are in `hooks/auto-approve-cli.sh` Pattern 2; the writers and anything that runs a recipe command are not and must keep prompting.
+- The read-only verbs `hooks/auto-approve-cli.sh` Pattern 2 approves are `usage-recipe-get`, `usage-recipe-sources`, `usage-env-status`, `usage-validation-required`, `usage-validation-verdict`, `usage-validation-get`, `unverified-screens` and `usage-agent-diff`. The writers and anything that runs a recipe command or starts a process are not approved and must keep prompting: `usage-spawn`, `usage-sweep` and `mcp-call` start or stop processes and are deliberately absent from the hook. A new `usage-*` verb is read-only only when it reads git or a file and starts nothing.
 
 ## Output Files
 
