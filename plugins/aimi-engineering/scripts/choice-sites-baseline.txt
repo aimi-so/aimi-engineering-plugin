@@ -51,22 +51,14 @@ references/plan/phase-0-scope-context-classification.md	mention	1	# skip stateme
 references/plan/phase-1-8-open-questions-and-scope-gates.md	runtime	3	# open questions and verifier conflicts relayed at run time from research and verifier output
 references/plan/phase-1-8-open-questions-and-scope-gates.md	mention	2	# agent-mode fallbacks that skip the question
 references/plan/phase-3c-outline-gate.md	mention	2	# skip statement for agent mode and the preamble lines placed before the picker
-references/execute/step-2-per-project-branch-setup.md	pending	1	# fixed per-repository branch question; a later story rewrites it into a choice block
 references/execute/step-0-9-split-detection.md	runtime	1	# phase picker whose options are the claimable phases found at run time
-references/execute/phase-completion-next-phase.md	pending	1	# fixed two-option next-phase question; a later story rewrites it into a choice block
 references/execute/phase-completion-next-phase.md	mention	1	# agent-mode note that skips the question
 references/execute/usage-validation-agent-surfaces.md	pending	1	# fixed lettered question about agent surfaces; a later story rewrites it into a choice block
-references/execute/step-1-7-claim-the-phase.md	pending	1	# fixed claim question; a later story rewrites it into a choice block
 references/execute/step-4-usage-validation.md	mention	1	# cross-reference to the picker and agent-mode rules in interactivity.md
 references/execute/step-4-usage-validation.md	pending	1	# fixed lettered question for an undeclared surface; a later story rewrites it into a choice block
-references/execute/step-1-audit-open.md	pending	1	# fixed run-anyway-or-stop question; a later story rewrites it into a choice block
-references/execute/run-end-unverified-screens.md	pending	1	# fixed two-option question at the end of a run; a later story rewrites it into a choice block
-references/execute/step-5-completion.md	pending	1	# fixed two-option completion question; a later story rewrites it into a choice block
-references/execute/phase-completion-offer-pull-request.md	pending	2	# fixed pull request questions; a later story rewrites them into choice blocks
 references/execute/usage-validation-loop.md	pending	1	# fixed per-finding question; a later story rewrites it into a choice block
 references/execute/phase-completion-visual-gate.md	pending	1	# fixed visual-gate question; a later story rewrites it into a choice block
 references/execute/phase-completion-usage-validation.md	mention	1	# cross-reference to the picker and agent-mode rules in interactivity.md
 references/execute/phase-completion-usage-validation.md	pending	1	# fixed lettered question for an undeclared surface; a later story rewrites it into a choice block
 references/execute/usage-validation-agent-consumer.md	pending	1	# fixed channel confirmation question; a later story rewrites it into a choice block
 references/execute/usage-validation-environment.md	mention	1	# a request to log in by hand with no options, so a request and not a choice; its wording still leads with what the person has to do
-references/execute/step-1-6-branch-base-selection.md	pending	1	# fixed branch-base picker; a later story rewrites it into a choice block

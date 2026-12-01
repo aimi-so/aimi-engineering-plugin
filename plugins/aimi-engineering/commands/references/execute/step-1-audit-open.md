@@ -20,5 +20,15 @@ A non-zero exit from `audit-open` is reported verbatim and STOPS the run: an unr
 
 When `count` is 0, print nothing, ask nothing and continue. Otherwise print each finding with its `message` and the staged stories it names (`stories[]`, staged idx strings: `NN`, or `_audit` for the cross-story audit itself).
 
-- **`INTERACTIVE_MODE=picker`:** ask once with **AskUserQuestion**: "This plan carries N open audit finding(s), listed above. Run anyway?" with two options, **Run anyway** and **Stop**. **Stop** ends the run here: no Orphaned Story Recovery, no phase claim, no branch, container or worktree, no story status change. Report the stop in the person's language and STOP. **Run anyway** continues the run unchanged.
+- **`INTERACTIVE_MODE=picker`:** ask once with **AskUserQuestion**, this block being an English template translated at run time under the Adaptive Language Rule (`commands/references/user-communication.md`):
+
+  ```choice
+  What changes for you: the plan carries N open audit finding(s) nobody has settled, and the run either goes ahead with them or stops before it changes anything.
+  This plan carries N open audit finding(s), listed above. Run anyway?
+  Options:
+  Run anyway (Recommended) — The findings stay listed and the run carries on, which is what an unattended run does. If wrong, stories get built on findings nobody settled; the work stays on its own branch until you publish it.
+  Stop — The run ends here with no branch, container, worktree or story status change. If wrong, you only lose time; run /aimi:execute again once the findings are settled.
+  ```
+
+  **Stop** ends the run here: no Orphaned Story Recovery, no phase claim, no branch, container or worktree, no story status change. Report the stop in the person's language and STOP. **Run anyway** continues the run unchanged.
 - **Any other `INTERACTIVE_MODE` (agent mode):** after the list print one line, `Continuing with N open audit finding(s).`, ask nothing and continue.

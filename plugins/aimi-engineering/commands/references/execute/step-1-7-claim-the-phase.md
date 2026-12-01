@@ -154,13 +154,15 @@ done < <(printf '%s' "$ROADMAP_ALL_JSON" | jq -r --argjson x "$PHASE_ID" '[.phas
 **When `OVERLAP_WARNINGS_JSON` is non-empty**, for each `{phaseId: Y_ID, files}` entry in order:
 
 - **`INTERACTIVE_MODE=picker`:** use **AskUserQuestion**:
-  ```
+  ```choice
+  What changes for you: phase [PHASE_ID] and the phase already running, [Y_ID], edit some of the same files, so running both at once can give you changes that conflict.
   Phase [PHASE_ID] and in-progress phase [Y_ID] both touch:
   [one line per path in files]
-
-  A — Proceed in parallel anyway
-  B — Wait for phase [Y_ID] to finish before claiming
-  C — Abort this claim attempt
+  How should this run handle the shared files?
+  Options:
+  A — Proceed in parallel anyway (Recommended) — Keeps the claim just taken and carries on, which is what an unattended run does. If wrong, both phases change the same files and you reconcile them when their branches are merged.
+  B — Wait for phase [Y_ID] — Releases the claim this run just took and stops, so phase [Y_ID] finishes alone. If wrong, you lose time waiting; run /aimi:execute again once phase [Y_ID] is done.
+  C — Abort this claim attempt — Releases the claim and stops without tying the next try to phase [Y_ID]. If wrong, you only lose this attempt; run /aimi:execute again whenever you want to claim the phase.
   ```
   - **Option A:** continue to the next entry (or, if this was the last entry, proceed to the status transition below).
   - **Option B or C:** release the claim this session just took, and STOP — do not evaluate any remaining entries:

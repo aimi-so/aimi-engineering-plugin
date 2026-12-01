@@ -165,7 +165,7 @@ def test_step5_text_cases():
     assert "Re-run `/aimi:execute` to validate again" in STEP5
     held = STEP5[STEP5.index("**When `usage-validation-gate: hold`:** usage validation is failing"):]
     assert "/aimi:open-pr --branch [branchName]" in held and "Warning: usage validation is failing" in held
-    assert len(STEP5.encode("utf-8")) <= 36864
+    assert len(STEP5.encode("utf-8")) <= 40960
 
 
 @pytest.mark.parametrize("shell", SHELLS)

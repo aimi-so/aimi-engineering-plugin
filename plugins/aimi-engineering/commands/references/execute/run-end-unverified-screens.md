@@ -66,13 +66,14 @@ Read the last line:
 
 Use **AskUserQuestion** exactly once for the whole run, with exactly two options. List each story from the `unverified-screen:` lines by id and title with its `cause` (and `visualStatus` and `skipReason` when printed) and its usage-validation skip status and kind. Stop is first, because it is what silence means; this is the one place the escape hatch is not last (`commands/references/interactivity.md`'s Option Format). Write the question and its option text in whatever language the person is writing in, never a hardcoded one (`commands/references/user-communication.md`'s Adaptive Language Rule).
 
-```
+```choice
+What changes for you: some finished screens were never checked against the running product, so stopping publishes nothing until you have looked at them, and continuing goes on to the publish question.
 [N] completed screen stories were never checked against the running product.
-
 - [id] [title] — [cause], [visualStatus/skipReason when set], usage validation [status (kind)]
-
-A — Stop (publish nothing; check these screens, then run /aimi:open-pr yourself)
-B — Continue (go on to the publish question)
+What should the run do with these screens?
+Options:
+A — Stop (Recommended) — Publishes nothing, which is what silence means; check these screens, then run /aimi:open-pr yourself. If wrong, you only lose time, because nothing has been pushed.
+B — Continue — Goes on to the publish question with these screens still unchecked. If wrong, unchecked screens can reach a pull request, but only if you say yes at that question.
 ```
 
 **Option A** sets `UNVERIFIED_STOP=stop`. **Option B** sets `UNVERIFIED_STOP=continue`. Anything that is not an explicit B, meaning a dismissed prompt, an unparseable answer or no answer at all, is Stop: silence is not approval.
