@@ -103,10 +103,11 @@ tagging rule in section 2 without needing a judgement call:
 
 **Step 3 — 20-OQ aggregate cap.** Conflict-escalations share the same 20-OQ aggregate cap as Phase 1.8 researcher OQs. Conflict-escalations have **lower priority** — they are appended to the researcher OQ list after all Phase 1.8 OQs for priority purposes. If the combined total (Phase 1.8 OQs + remaining conflict-escalations) exceeds 20, emit the overflow warning listing the anchors of dropped `researchConflict:<n>` entries; those conflicts are silently deferred.
 
-**Step 4 — Sanitize and prompt.** For each un-capped escalated item:
-- Sanitize the conflict text: strip newlines, remove any `$(` sequences, remove backtick characters, and truncate to 500 characters (same regime as Phase 1.8 OQ sanitization).
-- Call AskUserQuestion with header `Conflict · researchConflict:<n>` (e.g., `Conflict · researchConflict:1`) so the user knows exactly what they are deciding on.
-- Record the resolution in `oqDecisions[]` with `anchor: researchConflict:<n>` and `source: researchConflict`.
+**Step 4 — Sanitize, sort and prompt.** For each un-capped escalated item:
+- Sanitize the conflict text first: strip newlines, remove any `$(` sequences, remove backtick characters, and truncate to 500 characters (same regime as Phase 1.8 OQ sanitization). This runs before the rewrite below.
+- Sort every item before asking, per `commands/references/user-communication.md` § Ask or Decide (the three conditions and the always-asked topics). Before the first question, show one `Decided without asking` list in chat, in the reader's language, with one line per decided item (what, the answer, the reason); a contested item becomes a question. Record each decided item in `oqDecisions[]` with `anchor: researchConflict:<n>`, `source: researchConflict` and `resolution: "decided: <short English label>"`.
+- Call AskUserQuestion for every remaining item, written per `commands/references/user-communication.md` § Impact-First Choices: the header names the topic in at most 12 characters, the text opens with what changes for the user, and the conflict's anchor and research file sit on a last line beginning `Source:`. The conflict text is rewritten into that shape, not relayed as written.
+- Record the chosen option's short English label as the resolution in `oqDecisions[]` with `anchor: researchConflict:<n>` and `source: researchConflict`.
 
 **Agent-mode fallback:** when `INTERACTIVE_MODE=agent`, auto-defer all escalated items with reason `agent-mode auto-defer` — do not block, do not prompt. Emit exactly one log line:
 

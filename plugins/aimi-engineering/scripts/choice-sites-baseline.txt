@@ -60,7 +60,7 @@ references/plan/phase-3d5-audit-apply-gate.md	mention	2	# no-op statement for an
 references/plan/phase-3d5-audit-apply-gate.md	pending	1	# fixed four-option gate over the unresolved findings; a later story rewrites it into a choice block
 references/plan/phase-0-scope-context-classification.md	mention	1	# skip statement for agent mode
 references/plan/phase-0-scope-context-classification.md	pending	1	# fixed two-option scope question; a later story rewrites it into a choice block
-references/plan/phase-1-8-open-questions-and-scope-gates.md	runtime	4	# open questions and verifier conflicts relayed at run time from research and verifier output
+references/plan/phase-1-8-open-questions-and-scope-gates.md	runtime	3	# open questions and verifier conflicts relayed at run time from research and verifier output
 references/plan/phase-1-8-open-questions-and-scope-gates.md	mention	2	# agent-mode fallbacks that skip the question
 references/plan/phase-0-scope-detection.md	pending	1	# fixed implementation-type question; a later story rewrites it into a choice block
 references/plan/phase-3c-outline-gate.md	mention	2	# skip statement for agent mode and the preamble lines placed before the picker
