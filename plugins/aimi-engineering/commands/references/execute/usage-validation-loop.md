@@ -162,7 +162,14 @@ Read `bugs`, `decisions`, `unconfirmed`, `unmapped`, `reported`, `unevidenced` a
 
 Resolve interactivity fresh with `"$AIMI_CLI" detect-interactivity`, following `${CLAUDE_PLUGIN_ROOT}/commands/references/interactivity.md`.
 
-- **`picker`:** each finding in `decisions` gets its own `Use **AskUserQuestion**` call showing its key and its sanitized title, expected and observed. Option A, the default, is **Leave failing**. The answers: **Fix it this way**, a typed `fix: <expected behaviour>` that becomes the finding's `expected` for the fix executor (charter findings only); **Accept as is**, a typed `accept: <reason>`, kept per key as `accepted`. A decline, silence or an unclear reply is Leave failing.
+- **`picker`:** each finding in `decisions` gets its own `Use **AskUserQuestion**` call showing its key and its sanitized title, expected and observed. Option A is the default. The typed answers: **Fix it this way**, `fix: <expected behaviour>`, becomes the finding's `expected` for the fix executor (charter findings only); **Accept as is**, `accept: <reason>`, is kept per key as `accepted`. A decline, silence or an unclear reply is Leave failing.
+  ```choice
+  What changes for you: checking the product found a problem, and your answer decides whether it stays failing, gets fixed the way you describe, or is accepted as it is.
+  How should this finding be handled?
+  Options:
+  A — Leave failing (Recommended) — Nothing is changed or accepted, and it is what an unattended run does. If wrong, the problem keeps the run failing; running /aimi:execute again checks it once more.
+  Other — Type `fix: <expected behaviour>` (Fix it this way) to have it fixed in its own commit that reverting undoes, or `accept: <reason>` (Accept as is) to accept it and keep that for later runs.
+  ```
 - **`agent`:** nothing is asked and nothing is accepted. Every decision stays `open`; log `agent-mode: usage-decision auto-left-failing` and print the unresolved keys.
 
 #### Fix round

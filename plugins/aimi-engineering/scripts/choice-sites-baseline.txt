@@ -53,12 +53,6 @@ references/plan/phase-1-8-open-questions-and-scope-gates.md	mention	2	# agent-mo
 references/plan/phase-3c-outline-gate.md	mention	2	# skip statement for agent mode and the preamble lines placed before the picker
 references/execute/step-0-9-split-detection.md	runtime	1	# phase picker whose options are the claimable phases found at run time
 references/execute/phase-completion-next-phase.md	mention	1	# agent-mode note that skips the question
-references/execute/usage-validation-agent-surfaces.md	pending	1	# fixed lettered question about agent surfaces; a later story rewrites it into a choice block
 references/execute/step-4-usage-validation.md	mention	1	# cross-reference to the picker and agent-mode rules in interactivity.md
-references/execute/step-4-usage-validation.md	pending	1	# fixed lettered question for an undeclared surface; a later story rewrites it into a choice block
-references/execute/usage-validation-loop.md	pending	1	# fixed per-finding question; a later story rewrites it into a choice block
-references/execute/phase-completion-visual-gate.md	pending	1	# fixed visual-gate question; a later story rewrites it into a choice block
 references/execute/phase-completion-usage-validation.md	mention	1	# cross-reference to the picker and agent-mode rules in interactivity.md
-references/execute/phase-completion-usage-validation.md	pending	1	# fixed lettered question for an undeclared surface; a later story rewrites it into a choice block
-references/execute/usage-validation-agent-consumer.md	pending	1	# fixed channel confirmation question; a later story rewrites it into a choice block
 references/execute/usage-validation-environment.md	mention	1	# a request to log in by hand with no options, so a request and not a choice; its wording still leads with what the person has to do

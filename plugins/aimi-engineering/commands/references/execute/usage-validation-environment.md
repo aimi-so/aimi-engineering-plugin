@@ -143,7 +143,7 @@ LOGIN_URL="[the usage-login-url printed by the origins gate]"
 agent-browser --headed --session-name "$LOGIN_SESSION" open "$LOGIN_URL"
 ```
 
-Ask exactly one `AskUserQuestion` ("Log in by hand in the window that just opened, then answer here"). The person logs in by hand. The agent never types, reads or asks for a credential, and never reads the page for one. When the answer says done, save the session by closing it, then repeat step 1 once to confirm:
+Ask exactly one `AskUserQuestion`, a request with no options, that leads with what the person gets: once they log in by hand in the window that just opened, the checks run as that signed-in user instead of stopping at the login page. The request reads "Log in by hand in the window that just opened so the checks can run signed in, then answer here". The person logs in by hand. The agent never types, reads or asks for a credential, and never reads the page for one. When the answer says done, save the session by closing it, then repeat step 1 once to confirm:
 
 ```bash
 LOGIN_SESSION="[aimi-login-<project key>]"

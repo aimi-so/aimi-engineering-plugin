@@ -97,7 +97,16 @@ Then run the **Usage Validation Agent Surfaces** entry's `usage-agent-surfaces-c
 
 **`required=false`** (or the tooling-failed skip line above): the answer's own `skipKind` and reason are recorded, except in the one case below that asks first.
 
-- **`skipKind` is `not-applicable`, `askUndeclared` is true and the stored status is not `skipped`.** In picker mode ask one `Use **AskUserQuestion**` question with lettered options and an Other escape hatch: **A** nothing a person can use (the default) records `not-applicable`; **B** a web UI and **C** a command line, or Other (typed, sanitized per `sanitization.md` Base Rules), say a surface exists that the plan never declared, and record `unable-to-evaluate` with the answered surface in `--reason` (`usage surface declared by the person, not in the plan: <answer>`). A decline or silence is A. In agent mode ask nothing, log `agent-mode: usage-surface auto-recorded not-applicable` and record `not-applicable`.
+- **`skipKind` is `not-applicable`, `askUndeclared` is true and the stored status is not `skipped`.** In picker mode ask one `Use **AskUserQuestion**` question; typed text is sanitized per `sanitization.md` Base Rules, and a decline or silence is A. **A** records `not-applicable`; **B** and **C**, or Other, record `unable-to-evaluate` with the answered surface in `--reason` (`usage surface declared by the person, not in the plan: <answer>`). In agent mode ask nothing, log `agent-mode: usage-surface auto-recorded not-applicable` and record `not-applicable`.
+  ```choice
+  What changes for you: the plan declared nothing a person can use, and your answer decides whether this check is recorded as not applicable or as a screen or tool it could not check.
+  Does what this run delivered include a screen or tool that people can use?
+  Options:
+  A — Nothing to use (Recommended) — Matches the plan, which declared none, and is what an unattended run records. If wrong, something people use ships unchecked, and later runs reuse this answer without asking again.
+  B — A web screen — Records that a screen exists which the plan never declared and could not be checked, with your answer as the reason. If wrong, the record names a screen that does not exist; no code changes.
+  C — A command line — Records that a command exists which the plan never declared and could not be checked, with your answer as the reason. If wrong, the record names a command that does not exist; no code changes.
+  Other — Type what people can use, in your own words; it is recorded as the reason.
+  ```
 - **A stored `skipped` record** answers that question already: reuse it with no question and no overwrite, print `usage-validation: skipped (<stored kind>) — <stored reason>` and go to Ask and record below, then Step 5.
 - **`disabled-by-operator`** is never asked about.
 

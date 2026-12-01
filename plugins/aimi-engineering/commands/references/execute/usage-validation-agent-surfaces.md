@@ -96,7 +96,15 @@ After the caller's own record (or skip) is written, so this write lands last. No
 
 On `touched`, the kind and reason are:
 
-- **`picker`:** one `Use **AskUserQuestion**` question with lettered options and an Other escape hatch, showing the touched files: **A. not an agent surface** (the default; a decline or silence is A) records `not-applicable` with `agent surface not applicable: the person confirmed <files> is not one`. **B. it is one**, or Other (typed, sanitized per `${CLAUDE_PLUGIN_ROOT}/commands/references/sanitization.md` Base Rules), records `unable-to-evaluate` with `agent surface declared by the person, not in the plan: <answer>`.
+- **`picker`:** one `Use **AskUserQuestion**` question showing the touched files; a decline or silence is A. **A** records `not-applicable` with `agent surface not applicable: the person confirmed <files> is not one`. **B**, or Other (typed, sanitized per `${CLAUDE_PLUGIN_ROOT}/commands/references/sanitization.md` Base Rules), records `unable-to-evaluate` with `agent surface declared by the person, not in the plan: <answer>`.
+  ```choice
+  What changes for you: this run changed files that an agent may call as a tool, which the plan never declared, and your answer decides whether the check is recorded as not applicable or as a tool it could not check.
+  Are the changed files [files] a tool that an agent calls?
+  Options:
+  A — Not an agent tool (Recommended) — The plan declared none, and a decline or silence counts as this answer. If wrong, a tool agents call ships without being tried, and the record keeps saying not applicable.
+  B — It is an agent tool — Records that the tool exists, was not in the plan and could not be checked, with your answer as the reason. If wrong, the record names a tool that does not exist; no code changes.
+  Other — Type what the tool is, in your own words; it is recorded as the reason.
+  ```
 - **`agent`** (`${CLAUDE_PLUGIN_ROOT}/commands/references/interactivity.md`): ask nothing, log `agent-mode: agent-surface auto-recorded unable-to-evaluate` and record `unable-to-evaluate` with the check's reason, `agent surface touched in <files> but not declared`.
 
 The block writes the agent part only through `--validator agent-consumer --status skipped --kind <k> --reason <r>`, then reads the combined record. When it is `skipped` the block prints `usage-validation: skipped (<kind>) — <reason>`, the line Step 5 and Write Handoff copy in place of the caller's; a combined `passed` or `failing` leaves the caller's line standing. A write that exits non-zero prints `usage-agent-surface: tooling-failed`, records nothing and leaves the caller's outcome unchanged.

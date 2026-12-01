@@ -379,11 +379,21 @@ def test_record_parts_block_restates_the_loop_findings(tmp_path, shell):
 # --- text and wiring -----------------------------------------------------------
 
 
+def _size_budget(relpath):
+    """The step's byte budget from command-size-baseline.txt, 16384 when it has no line."""
+    baseline = ROOT / "scripts" / "command-size-baseline.txt"
+    for line in baseline.read_text(encoding="utf-8").splitlines():
+        fields = line.split("\t")
+        if len(fields) >= 2 and fields[0] == relpath:
+            return int(fields[1].split("#")[0].strip())
+    return 16384
+
+
 def test_agent_consumer_text_header_size_and_resolution():
     lines = TEXT.splitlines()
     loop_lines = LOOP.read_text(encoding="utf-8").splitlines()
     assert lines[2] == loop_lines[2] and lines[3] == loop_lines[3] and "Artifact Language Rule" in lines[3]
-    assert len(TEXT.encode("utf-8")) <= 16384
+    assert len(TEXT.encode("utf-8")) <= _size_budget("references/execute/usage-validation-agent-consumer.md")
     cat_line = ('AIMI_CLI=$(cat "${AIMI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/aimi}/cli-path" 2>/dev/null '
                 '|| cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/aimi-engineering-cli-path" 2>/dev/null)')
     blocks = re.findall(r"```bash\n(.*?)```", TEXT, re.S)
@@ -404,8 +414,8 @@ def test_agent_consumer_text_spawn_and_questions():
                  "CHANNEL", "SIMULATIONS", "STORE", "RECHECK"):
         assert name in spawn, name
     for needle in ("recipe.agentChannel", "recipe.simulations", "never beside it", "`USAGE_REVIEW_KIND=agent-usage-validation`",
-                   "`agent-usage-validation-r<k>`", "Use **AskUserQuestion**", "A. Confirm and record", "B. Correct",
-                   "C. Do not record", "agent-mode: usage-agent-channel used for this run only",
+                   "`agent-usage-validation-r<k>`", "Use **AskUserQuestion**", "A — Confirm and record (Recommended)", "B — Correct the channel",
+                   "C — Do not record", "agent-mode: usage-agent-channel used for this run only",
                    "not a fix round", "counts rounds, not validators", "only the validators that own a key",
                    "ONE fix round per round number", "usage=0", "reasonClass", "`--agent-only`"):
         assert needle in TEXT, needle

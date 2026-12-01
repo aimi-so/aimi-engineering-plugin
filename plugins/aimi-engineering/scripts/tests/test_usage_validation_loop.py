@@ -191,7 +191,8 @@ def test_usage_loop_result_lines():
 
 def test_usage_loop_triage_decisions_and_agent_mode():
     for needle in ("`origin` is `charter`", "severity 3 or 4", "--reproduced", "never asked again",
-                   "Use **AskUserQuestion**", "Leave failing", "agent-mode: usage-decision auto-left-failing"):
+                   "Use **AskUserQuestion**", "A — Leave failing (Recommended)", "(Fix it this way)", "(Accept as is)",
+                   "agent-mode: usage-decision auto-left-failing"):
         assert needle in TEXT, needle
 
 
