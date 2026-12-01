@@ -12,19 +12,20 @@ Using the user's feature description and consolidated research findings (from St
 - Fall back to generic topic-based questions when research is empty
 - Cover topic categories: Purpose, Users, Constraints, Success, Edge Cases, Existing Patterns, Approach (and when UI features detected: Aesthetic Direction, Differentiation; and when greenfield structural signals detected in Phase 1.8: Foundation)
 - 3-4 options per question (not more)
-- Question text under 20 words
-- Option text under 15 words
+- Question text under 30 words; each option has a label under 6 words and a description under 25 words
+- Open each question with what changes for the user, then ask it (see `commands/references/user-communication.md` § Impact-First Choices)
 - Every question includes an "Other: [please specify]" escape hatch
-- When research returns findings, make option A the "follow existing pattern" choice and reference specific patterns found by the research agent in the question text
+- When research returns findings, make option A the "follow existing pattern" choice, and name any codebase pattern in plain words (what it does for the user's feature), never by its internal or code name
 - When a prototype was recorded, compose each option per `commands/references/user-communication.md` § Prototype-First Options (the follow-existing-pattern rule above stays for structure the prototype does not show).
+- **Ask or decide.** Before presenting, sort every candidate question, conflict-based ones included, by the three conditions of `commands/references/user-communication.md` § Ask or Decide and § Impact-First Choices. A candidate that passes all three is decided alone, not asked; the security, data, new-dependency, published-interface and published-output exclusions there always stay questions. Interactively, the decided items go first in one "Decided without asking" list (the decided-without-asking-list contract: what was decided, the answer, the reason), then only the remaining questions follow. A contested item becomes a question. Record each decided item on its Open Questions line with a `[decided: <short English label>]` suffix. In agent mode nothing is decided or listed this way: the agent-mode rules of `phase-2-present-questions.md` apply unchanged.
 - **Design Intent coverage gate:** When `bundleDetected=true` and Step 1c populated `bundleAddressedTopics`, treat every category present in that list as already addressed. Do not generate questions for those categories — the bundle's chat transcript has already surfaced the user's intent. Use the Design Intent section from Step 1c as a distinct context block when authoring questions for any remaining categories.
 
 #### Approach Questions
 
 When consolidated research (Step 1c) reveals **multiple valid approaches**, include **one** approach selection question in the current batch. Rules:
 
-- Options are derived from research findings, each with a brief tradeoff hint (e.g., "Event-driven — scales independently, more complex")
-- Follow standard format: 3-4 options, under 20 words question text, under 15 words per option, last option is "Other: [please specify]"
+- Options are derived from research findings, each with a brief tradeoff hint that names the user-visible consequence before the mechanism (e.g., "Event-driven — features ship independently, more moving parts to run")
+- Follow standard format: 3-4 options, under 30 words question text, option label under 6 words and description under 25 words, last option is "Other: [please specify]"
 - Maximum **1 approach question per batch** — do not crowd out other topic categories
 - **Do NOT generate an approach question when:**
   - Research context is insufficient (both agents failed/skipped or returned no approach-relevant findings) — rely on Phase 3 fallback instead

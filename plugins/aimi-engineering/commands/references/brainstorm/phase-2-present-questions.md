@@ -8,6 +8,8 @@ Branch on `INTERACTIVE_MODE` (resolved in Step 0.5):
 
 **If `INTERACTIVE_MODE=picker`:**
 
+First show the "Decided without asking" list built in `phase-2-questions.md` (skip it when nothing was decided alone; each item keeps its `[decided: <short English label>]` record), then ask only the remaining questions. Compose each per `commands/references/user-communication.md` § Ask or Decide and § Impact-First Choices.
+
 Emit **one picker call per question**. Use **AskUserQuestion** (translator
 rewrites to OpenCode's native `question` tool). Each call includes the
 question header + up to 4 lettered options + a final `Other` option that
