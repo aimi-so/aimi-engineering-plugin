@@ -1,0 +1,87 @@
+# choice-sites-baseline.txt -- every place the commands name AskUserQuestion,
+# classified, for scripts/tests/test_choice_wording.py.
+#
+# Each later story that rewrites a command file changes only the rows of the
+# files it rewrites, and states each count change relative to the row it found
+# (for example: "plan/phase-3c-outline-gate.md pending 1 -> 0 once its picker
+# became a choice block"). A story never re-files a row of another file.
+#
+# Format, tab-separated, one entry per line:
+#
+#   <path relative to plugins/aimi-engineering/commands>  <kind>  <count>  # <reason>
+#
+# kind is one of:
+#   runtime  a question composed at run time from research, spec text or a list
+#            found while running (its options or its text do not exist in the file)
+#   mention  a skip statement, a cross-reference, frontmatter or a request that
+#            offers no options: the word appears but no choice is asked
+#   pending  a fixed-text choice that a later story rewrites into a `choice` block
+#
+# count is a positive integer: the number of LINES naming AskUserQuestion that no
+# `choice` block covers. A file whose mentions are of different kinds is split
+# across several rows; a path that stops having uncovered mentions loses its rows.
+# Every row carries its own one-line reason in the fourth field.
+brainstorm.md	mention	2	# allowed-tools frontmatter and the description of picker mode; neither asks a question
+plan.md	mention	2	# router prose naming which phases ask and when they auto-defer; asks nothing itself
+plan.md	runtime	1	# refinement questions composed at run time from the idea so far, with no fixed options
+execute.md	mention	1	# describes how --base carries through the steps and names Step 1.6's picker; asks nothing itself
+references/brainstorm/step-0-7-ambiguous-bundle-resolution.md	runtime	1	# design-file picker whose options are the candidates found at run time
+references/brainstorm/phase-2-visual-variant-rendering.md	runtime	4	# visual-variant picker and its refine loop; the variants are authored at run time
+references/brainstorm/phase-2-visual-variant-rendering.md	mention	1	# debug log line emitted after the picker returns; not a question
+references/plan/phase-1-9-decision-and-recording.md	mention	1	# skip statement for the root that needs no architecture question
+references/plan/phase-1-9-decision-and-recording.md	pending	1	# fixed three-option architecture question; a later story rewrites it into a choice block
+references/brainstorm/phase-3-5-roadmap-gate.md	mention	2	# skip statement for agent mode and a sub-step that adds a command request to the gate's own question
+references/brainstorm/phase-3-5-roadmap-gate.md	pending	1	# fixed roadmap approval question; a later story rewrites it into a choice block
+references/brainstorm/step-0-7-design-handoff-offer.md	mention	1	# skip statement for agent mode
+references/brainstorm/step-0-7-design-handoff-offer.md	pending	1	# fixed two-option offer; a later story rewrites it into a choice block
+references/plan/phase-3d-validate-retry.md	pending	1	# fixed picker for stories that failed to expand; a later story rewrites it into a choice block
+references/brainstorm/phase-4-pre-save.md	runtime	2	# open questions asked one by one, each composed at run time from the brainstorm text
+references/brainstorm/phase-4-pre-save.md	mention	1	# agent-mode fallback that skips the question
+references/brainstorm/phase-0-assess-clarity.md	pending	1	# fixed question offering to plan now; a later story rewrites it into a choice block
+references/plan/step-0-branch-freshness.md	pending	1	# fixed branch-freshness question; a later story rewrites it into a choice block
+references/plan/phase-0-roadmap-mode-detection.md	runtime	1	# roadmap picker whose options are the roadmaps found at run time
+references/brainstorm/phase-3-6-prototype-offer.md	mention	1	# skip statement for agent mode
+references/brainstorm/phase-3-6-prototype-offer.md	pending	1	# fixed prototype offer; a later story rewrites it into a choice block
+references/brainstorm/phase-3-7-foundation-synthesis.md	mention	1	# skip statement for agent mode
+references/brainstorm/phase-3-7-foundation-synthesis.md	pending	1	# fixed two-option architecture question; a later story rewrites it into a choice block
+references/brainstorm/phase-3-resolve-approach.md	runtime	1	# approach question whose options are the approaches found at run time
+references/brainstorm/phase-2-present-questions.md	runtime	1	# clarifying questions composed at run time from the research and the idea
+references/plan/phase-1-6-research-consolidation.md	runtime	1	# conflict question composed at run time from the research text
+references/plan/phase-1-6-research-consolidation.md	mention	1	# skip statement when no conflict was escalated
+references/plan/phase-0-design-bundle-detection.md	runtime	1	# design-file picker whose options are the candidates found at run time
+references/plan/error-handling.md	mention	4	# table cells that cross-reference pickers owned by other phase files
+references/brainstorm/phase-4-capture.md	mention	1	# states that no question is asked for the aesthetic direction
+references/plan/phase-3d5-resolve.md	pending	1	# fixed three-option picker per audit finding; a later story rewrites it into a choice block
+references/plan/phase-2-5-spec-flow-gap-gate.md	runtime	2	# gap question composed at run time from the spec-flow text
+references/plan/phase-0-open-questions-gate.md	runtime	1	# open question relayed at run time from the brainstorm
+references/plan/phase-0-issue-confirmation.md	runtime	1	# issue list composed at run time from the issues found
+references/plan/phase-0-issue-confirmation.md	mention	1	# agent-mode note that no question is asked
+references/plan/phase-3d5-audit-apply-gate.md	mention	2	# no-op statement for an empty list and the agent-mode fallback; neither asks
+references/plan/phase-3d5-audit-apply-gate.md	pending	1	# fixed four-option gate over the unresolved findings; a later story rewrites it into a choice block
+references/plan/phase-0-scope-context-classification.md	mention	1	# skip statement for agent mode
+references/plan/phase-0-scope-context-classification.md	pending	1	# fixed two-option scope question; a later story rewrites it into a choice block
+references/plan/phase-1-8-open-questions-and-scope-gates.md	runtime	4	# open questions and verifier conflicts relayed at run time from research and verifier output
+references/plan/phase-1-8-open-questions-and-scope-gates.md	mention	2	# agent-mode fallbacks that skip the question
+references/plan/phase-0-scope-detection.md	pending	1	# fixed implementation-type question; a later story rewrites it into a choice block
+references/plan/phase-3c-outline-gate.md	mention	2	# skip statement for agent mode and the preamble lines placed before the picker
+references/plan/phase-3c-outline-gate.md	pending	1	# fixed outline approval picker; a later story rewrites it into a choice block
+references/plan/phase-0-rolling-wave-absent-phase.md	pending	1	# fixed two-option question for an absent phase; a later story rewrites it into a choice block
+references/execute/step-2-per-project-branch-setup.md	pending	1	# fixed per-repository branch question; a later story rewrites it into a choice block
+references/execute/step-0-9-split-detection.md	runtime	1	# phase picker whose options are the claimable phases found at run time
+references/execute/phase-completion-next-phase.md	pending	1	# fixed two-option next-phase question; a later story rewrites it into a choice block
+references/execute/phase-completion-next-phase.md	mention	1	# agent-mode note that skips the question
+references/execute/usage-validation-agent-surfaces.md	pending	1	# fixed lettered question about agent surfaces; a later story rewrites it into a choice block
+references/execute/step-1-7-claim-the-phase.md	pending	1	# fixed claim question; a later story rewrites it into a choice block
+references/execute/step-4-usage-validation.md	mention	1	# cross-reference to the picker and agent-mode rules in interactivity.md
+references/execute/step-4-usage-validation.md	pending	1	# fixed lettered question for an undeclared surface; a later story rewrites it into a choice block
+references/execute/step-1-audit-open.md	pending	1	# fixed run-anyway-or-stop question; a later story rewrites it into a choice block
+references/execute/run-end-unverified-screens.md	pending	1	# fixed two-option question at the end of a run; a later story rewrites it into a choice block
+references/execute/step-5-completion.md	pending	1	# fixed two-option completion question; a later story rewrites it into a choice block
+references/execute/phase-completion-offer-pull-request.md	pending	2	# fixed pull request questions; a later story rewrites them into choice blocks
+references/execute/usage-validation-loop.md	pending	1	# fixed per-finding question; a later story rewrites it into a choice block
+references/execute/phase-completion-visual-gate.md	pending	1	# fixed visual-gate question; a later story rewrites it into a choice block
+references/execute/phase-completion-usage-validation.md	mention	1	# cross-reference to the picker and agent-mode rules in interactivity.md
+references/execute/phase-completion-usage-validation.md	pending	1	# fixed lettered question for an undeclared surface; a later story rewrites it into a choice block
+references/execute/usage-validation-agent-consumer.md	pending	1	# fixed channel confirmation question; a later story rewrites it into a choice block
+references/execute/usage-validation-environment.md	mention	1	# a request to log in by hand with no options, so a request and not a choice; its wording still leads with what the person has to do
+references/execute/step-1-6-branch-base-selection.md	pending	1	# fixed branch-base picker; a later story rewrites it into a choice block
