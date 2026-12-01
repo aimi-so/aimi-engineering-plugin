@@ -119,7 +119,7 @@ rm -f "$BUNDLE_ERR_FILE"
 
 - **Interactive** (`INTERACTIVE_MODE` is not `agent`): present exactly one AskUserQuestion, naming the count and listing the first 4 entries of `.candidates[]` in its own path order:
   ```
-  Design Bundle Detection found <N> bundles and none was named. Which one should this plan use?
+  What changes for you: the design files you pick are what the plan builds the screens from. <N> sets of design files were found and none was named. Which one should this plan use?
   A — <candidates[0].path> (<"BusinessSpec, DesignSpec" | "BusinessSpec only" | "DesignSpec only" | "no specs", from that candidate's own businessSpec/designSpec>)
   B — <candidates[1].path> (...)
   ...

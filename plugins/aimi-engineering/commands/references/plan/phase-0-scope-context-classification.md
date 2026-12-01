@@ -40,9 +40,12 @@ Roadmap (N phases):
 
 Present via AskUserQuestion with **exactly two options** — deliberately narrower than both the Phase 3c outline gate (Approve/Rename/Add/Remove/Reorder) and `/aimi:brainstorm`'s Phase 3.5 gate (Approve/Merge/Split/Reorder/Rename/Add/Remove): this is a compact fallback, not the primary authoring surface for a phase cut.
 
-```
-Approve — proceed with this roadmap
-Edit — describe changes in free form
+```choice edit
+What changes for you: approving writes this split of the feature into phases as your roadmap, and each later plan run works on one phase of it.
+Does this phase split look right?
+Options:
+Approve — Writes this split as your roadmap and plans its first phase now.
+Edit — Describe in your own words what to change, then see the split again.
 ```
 
 - **Approve**: run the Step 4 coverage check first.

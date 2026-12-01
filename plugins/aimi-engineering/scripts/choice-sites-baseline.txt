@@ -29,7 +29,6 @@ references/brainstorm/step-0-7-ambiguous-bundle-resolution.md	runtime	1	# design
 references/brainstorm/phase-2-visual-variant-rendering.md	runtime	4	# visual-variant picker and its refine loop; the variants are authored at run time
 references/brainstorm/phase-2-visual-variant-rendering.md	mention	1	# debug log line emitted after the picker returns; not a question
 references/plan/phase-1-9-decision-and-recording.md	mention	1	# skip statement for the root that needs no architecture question
-references/plan/phase-1-9-decision-and-recording.md	pending	1	# fixed three-option architecture question; a later story rewrites it into a choice block
 references/brainstorm/phase-3-5-roadmap-gate.md	mention	2	# skip statement for agent mode and a sub-step that adds a command request to the gate's own question
 references/brainstorm/phase-3-5-roadmap-gate.md	pending	1	# fixed roadmap approval question; a later story rewrites it into a choice block
 references/brainstorm/step-0-7-design-handoff-offer.md	mention	1	# skip statement for agent mode
@@ -38,7 +37,6 @@ references/plan/phase-3d-validate-retry.md	pending	1	# fixed picker for stories 
 references/brainstorm/phase-4-pre-save.md	runtime	2	# open questions asked one by one, each composed at run time from the brainstorm text
 references/brainstorm/phase-4-pre-save.md	mention	1	# agent-mode fallback that skips the question
 references/brainstorm/phase-0-assess-clarity.md	pending	1	# fixed question offering to plan now; a later story rewrites it into a choice block
-references/plan/step-0-branch-freshness.md	pending	1	# fixed branch-freshness question; a later story rewrites it into a choice block
 references/plan/phase-0-roadmap-mode-detection.md	runtime	1	# roadmap picker whose options are the roadmaps found at run time
 references/brainstorm/phase-3-6-prototype-offer.md	mention	1	# skip statement for agent mode
 references/brainstorm/phase-3-6-prototype-offer.md	pending	1	# fixed prototype offer; a later story rewrites it into a choice block
@@ -54,18 +52,14 @@ references/brainstorm/phase-4-capture.md	mention	1	# states that no question is 
 references/plan/phase-3d5-resolve.md	pending	1	# fixed three-option picker per audit finding; a later story rewrites it into a choice block
 references/plan/phase-2-5-spec-flow-gap-gate.md	runtime	2	# gap question composed at run time from the spec-flow text
 references/plan/phase-0-open-questions-gate.md	runtime	1	# open question relayed at run time from the brainstorm
-references/plan/phase-0-issue-confirmation.md	runtime	1	# issue list composed at run time from the issues found
 references/plan/phase-0-issue-confirmation.md	mention	1	# agent-mode note that no question is asked
 references/plan/phase-3d5-audit-apply-gate.md	mention	2	# no-op statement for an empty list and the agent-mode fallback; neither asks
 references/plan/phase-3d5-audit-apply-gate.md	pending	1	# fixed four-option gate over the unresolved findings; a later story rewrites it into a choice block
 references/plan/phase-0-scope-context-classification.md	mention	1	# skip statement for agent mode
-references/plan/phase-0-scope-context-classification.md	pending	1	# fixed two-option scope question; a later story rewrites it into a choice block
 references/plan/phase-1-8-open-questions-and-scope-gates.md	runtime	3	# open questions and verifier conflicts relayed at run time from research and verifier output
 references/plan/phase-1-8-open-questions-and-scope-gates.md	mention	2	# agent-mode fallbacks that skip the question
-references/plan/phase-0-scope-detection.md	pending	1	# fixed implementation-type question; a later story rewrites it into a choice block
 references/plan/phase-3c-outline-gate.md	mention	2	# skip statement for agent mode and the preamble lines placed before the picker
 references/plan/phase-3c-outline-gate.md	pending	1	# fixed outline approval picker; a later story rewrites it into a choice block
-references/plan/phase-0-rolling-wave-absent-phase.md	pending	1	# fixed two-option question for an absent phase; a later story rewrites it into a choice block
 references/execute/step-2-per-project-branch-setup.md	pending	1	# fixed per-repository branch question; a later story rewrites it into a choice block
 references/execute/step-0-9-split-detection.md	runtime	1	# phase picker whose options are the claimable phases found at run time
 references/execute/phase-completion-next-phase.md	pending	1	# fixed two-option next-phase question; a later story rewrites it into a choice block
