@@ -6,12 +6,17 @@ Reached from the Unresolved Gate's **Resolve** option, interactive mode only. Th
 
 ### Per-finding loop
 
-For each `unresolved[]` entry, compose one proposed acceptance criterion from its sanitized `message`: one declarative sentence stating the observable condition the finding says is missing, with no shell syntax, no code fence and no more than 300 characters. Present the entries up to **four findings per AskUserQuestion call**, in list order. Each finding is one question showing `[storyIdx]: [sanitized message]` and the proposed criterion, with exactly three options:
+For each `unresolved[]` entry, compose one proposed acceptance criterion from its sanitized `message`: one declarative sentence stating the observable condition the finding says is missing, with no shell syntax, no code fence and no more than 300 characters. Present the entries up to **four findings per AskUserQuestion call**, in list order. Each finding is one question, a block below that is an English template translated at run time under the Adaptive Language Rule: it shows `[storyIdx]: [sanitized message]` and the proposed criterion between its opening line and its question line, with exactly three options:
 
-```
-Confirm — add the proposed criterion
-Edit — I will type the criterion
-Leave open — record the finding as open
+```choice
+What changes for you: this finding concerns one of your stories, and your answer decides whether the proposed criterion (a condition the story must meet) is added to it, replaced by your own wording, or left as an open problem.
+[storyIdx]: [sanitized message]
+Proposed criterion: [proposed criterion]
+Should the plan add this criterion to the story?
+Options:
+Confirm (Recommended) — The proposal comes straight from the finding, so adding it closes the gap without any typing. If wrong, the story gets a condition you did not want; edit the story's acceptance criteria afterwards to remove it.
+Edit — You type the criterion yourself and it is added instead of the proposal. If wrong, a badly worded criterion is added; edit it in the story afterwards.
+Leave open — The finding is recorded as open and the story gets no new criterion. If wrong, the problem stays unfixed and the run asks you about it before building; you can resolve it then.
 ```
 
 For **Edit**, ask one free-text follow-up and use the answer as the criterion after sanitizing it: newlines/CRs to spaces, strip `$(`, remove backticks, truncate to 1000 characters. An empty answer means Leave open. A finding whose `storyIdx` is `_audit` names no staged story, so it is shown without a proposal and recorded as left open.

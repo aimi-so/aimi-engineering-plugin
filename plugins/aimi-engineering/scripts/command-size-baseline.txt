@@ -82,3 +82,4 @@ agents/review/aimi-cross-story-auditor.md	24576
 references/user-communication.md	24576
 references/execute/step-4-usage-validation.md	20480
 references/execute/phase-completion-usage-validation.md	20480
+references/plan/phase-3d5-audit-apply-gate.md	20480

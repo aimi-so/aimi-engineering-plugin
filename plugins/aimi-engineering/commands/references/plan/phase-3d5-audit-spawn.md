@@ -53,7 +53,7 @@ Keep the answer line, `{"pairs":[...]}`, verbatim for the spawn prompt. An answe
 
 ### Auditor Task Spawn
 
-First record what `audit-result.json` holds before the spawn. A retry runs with the Failure Fallback stub in place, and an Edit outline re-run with the previous stamped result, so a file present after the Task proves nothing on its own; a changed checksum does:
+First record what `audit-result.json` holds before the spawn. A retry runs with the Failure Fallback stub in place, and a re-run after Change the story list with the previous stamped result, so a file present after the Task proves nothing on its own; a changed checksum does:
 
 ```bash
 RESULT="$RUN_DIR/audit-result.json"

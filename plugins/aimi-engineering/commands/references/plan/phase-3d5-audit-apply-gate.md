@@ -36,7 +36,7 @@ printf '{"status":"audit-failed","auditedIdx":[%s],"patches":[],"unresolved":[{"
 
 4. Set `auditFailed = true` and use the stub's one `_audit` entry as the working-memory `unresolved[]`. No patch is applied; continue to the Unresolved Gate.
 
-A retry (see the gate's **Retry audit** bullet) re-enters at the `consolidation.md` step of `phase-3d5-audit-spawn.md`, which reuses a non-empty `consolidation.md` and writes it only when missing or empty, then spawns the auditor. The stub stays in place and valid while the retry runs, so story-merge's gate still passes if the retry is cut short. On success the normal Persist audit-result.json and Patch Validation and Application steps replace it and the gate re-evaluates the new `unresolved[]`; on failure this section rewrites the stub. A retry never re-expands a story. Keep `auditRetries` (starts at 0, working memory beside `auditFailed`) and add 1 each time a retry starts.
+A retry (see the gate's **Run the check again** bullet) re-enters at the `consolidation.md` step of `phase-3d5-audit-spawn.md`, which reuses a non-empty `consolidation.md` and writes it only when missing or empty, then spawns the auditor. The stub stays in place and valid while the retry runs, so story-merge's gate still passes if the retry is cut short. On success the normal Persist audit-result.json and Patch Validation and Application steps replace it and the gate re-evaluates the new `unresolved[]`; on failure this section rewrites the stub. A retry never re-expands a story. Keep `auditRetries` (starts at 0, working memory beside `auditFailed`) and add 1 each time a retry starts.
 
 ### Agent-Mode Behavior
 
@@ -56,39 +56,49 @@ The working-memory `unresolved[]` list (`{storyIdx: string, message: string}`) i
 
 **Fires once**, immediately after the `unresolved[]` list above is complete — the merged array `apply-audit-patches` left in `audit-result.json`, or the Failure Fallback's stub entry when that path fired instead. When `unresolved[]` is empty at this point — including every run where the Skip Condition fired (fewer than 2 staged stories, so nothing above ever populated the list) — this gate is a no-op: no AskUserQuestion, no log line, proceed straight to Phase 3e.
 
-**Interactive mode.** When `unresolved[]` is non-empty, sanitize each entry's `message` using the same four-step regime the Step 5 `Audit warnings` bullets use (replace newlines/CRs with spaces, strip `$(`, remove backticks, truncate to 200 characters, append `…` on truncation). Present **one** AskUserQuestion covering the whole accumulated list at once — never a per-item loop — rendering every entry as a bullet:
+**Interactive mode.** When `unresolved[]` is non-empty, sanitize each entry's `message` using the same four-step regime the Step 5 `Audit warnings` bullets use (replace newlines/CRs with spaces, strip `$(`, remove backticks, truncate to 200 characters, append `…` on truncation). Present **one** AskUserQuestion covering the whole accumulated list at once — never a per-item loop. Each of the three questions below is a block, an English template translated at run time under the Adaptive Language Rule (`commands/references/user-communication.md`). Render every entry as a bullet `[storyIdx]: [sanitized message]` among the first block's question lines, between its opening line and its question line, so the person reads the findings inside the question:
 
-```
-[storyIdx]: [sanitized message]
-[storyIdx]: [sanitized message]
-…
-```
-
-**No question in this gate offers more than four options.** Only the stub's `status` field, `audit-failed`, selects the stub option set; The `_audit` sentinel alone never offers Retry audit, because `apply-audit-patches` also writes `_audit` entries for a malformed auditor entry and for the patch-cap notice.
+**No question in this gate offers more than four options.** Only the stub's `status` field, `audit-failed`, selects the stub option set; The `_audit` sentinel alone never offers Run the check again, because `apply-audit-patches` also writes `_audit` entries for a malformed auditor entry and for the patch-cap notice.
 
 **Without the stub, the first question offers exactly these four options, in this order:**
 
-```
-Resolve — turn each finding into an acceptance criterion, or leave it open
-Defer as open — annotate the affected stories as unresolved and proceed
-Apply anyway — proceed to story-merge without acting on these findings
-Stop here — leave the gate without writing anything
-```
-
-**Stop here** opens a second question with exactly two options, `Edit outline — change the outline and re-expand only what the edit affects` and `Abort — stop before story-merge; nothing is written this run`.
-
-**With the stub** (`audit-result.json` is the stub and `auditRetries` is below 2) the prompt names the attempt number (`audit attempt <auditRetries + 1>`) and the one question offers four options: Retry audit (first), Defer as open, Edit outline and Abort. Resolve is not offered, because no finding exists to resolve, and Apply anyway is not offered, because shipping an unaudited plan without annotation is the failure this prevents:
-
-```
-Retry audit — re-run the cross-story audit on the same staged stories
-Defer as open — annotate the affected stories as unresolved and proceed
-Edit outline — change the outline and re-expand only what the edit affects
-Abort — stop before story-merge; nothing is written this run
+```choice
+What changes for you: the check across your stories found the problems listed below, and your answer decides whether they become requirements now, stay flagged as open, or ship as they are.
+[storyIdx]: [sanitized message]
+…
+What should the plan do about these findings?
+Options:
+Resolve (Recommended) — Fixing a finding now is quick and keeps it out of the build; you confirm or reword each fix. If wrong, a story gets a requirement you did not want; edit that story's acceptance criteria afterwards to remove it.
+Defer as open — Every affected story is marked as having an open problem and planning continues. If wrong, the problem stays unfixed and the run asks you about it before building; you can remove the mark from the story's notes.
+Apply anyway — Planning continues and the findings are neither fixed nor marked on the stories. If wrong, a real problem reaches the build unmarked; edit the stories or plan again to fix it.
+Stop here — Leave this question without writing anything and choose what to do instead. If wrong, nothing is lost, because nothing was written.
 ```
 
-After the second retry (`auditRetries` is 2) the stub gate falls back to the two-question form above, and Retry audit is no longer listed. Every option label is shown in the reader's language, as `commands/references/user-communication.md` states; the English text here is the canonical form.
+**Stop here** opens a second question with exactly two options, `Change the story list` and `Abort`:
 
-- **[Retry audit]:** add 1 to `auditRetries`, then re-enter the audit at the `consolidation.md` step of `phase-3d5-audit-spawn.md` as the Failure Fallback section describes: a non-empty `consolidation.md` is reused and never rewritten, no story is re-expanded, and a Failure Fallback caused by a missing or empty `consolidation.md` can recover here. Then run Persist audit-result.json and Patch Validation and Application on success, or the Failure Fallback on failure, and fire this gate again on the resulting `unresolved[]`. No `oqDecisions[]` entry is recorded for this choice.
+```choice
+What changes for you: you are leaving the findings unanswered, so either you change the list of stories to remove their cause, or this planning run ends with nothing saved.
+What do you want to do instead?
+Options:
+Change the story list (Recommended) — It keeps the stories already written and rewrites only the ones your change affects. If wrong, a changed story is written again and the check runs again; you can change the list again.
+Abort — Planning stops before the task list is written and nothing is saved this run. If wrong, the stories written so far are discarded; running the plan again rebuilds them.
+```
+
+**With the stub** (`audit-result.json` is the stub and `auditRetries` is below 2) the prompt names the attempt number (`audit attempt <auditRetries + 1>`) and the one question offers four options: Run the check again (first), Defer as open, Change the story list and Abort. Resolve is not offered, because no finding exists to resolve, and Apply anyway is not offered, because shipping an unaudited plan without annotation is the failure this prevents:
+
+```choice
+What changes for you: the check across your stories did not finish (audit attempt <auditRetries + 1>), so the plan has no verdict on whether your stories fit together.
+What should the plan do about the check that did not finish?
+Options:
+Run the check again (Recommended) — The check failed to run rather than finding a problem, so a repeat usually works and costs a little time. If wrong, it fails again; nothing is lost and these choices come back.
+Defer as open — Every story is marked as not checked and planning continues. If wrong, problems between stories go unseen until the run asks about them; you can remove the mark from each story's notes.
+Change the story list — Edit the list of stories and the check runs again on what changed. If wrong, a changed story is written again; you can change the list again.
+Abort — Planning stops before the task list is written and nothing is saved this run. If wrong, the stories written so far are discarded; running the plan again rebuilds them.
+```
+
+After the second retry (`auditRetries` is 2) the stub gate falls back to the two-question form above, and Run the check again is no longer listed. The blocks are English templates, and every option label is shown in the reader's language, as `commands/references/user-communication.md` states; the English text here is the canonical form.
+
+- **[Run the check again]:** add 1 to `auditRetries`, then re-enter the audit at the `consolidation.md` step of `phase-3d5-audit-spawn.md` as the Failure Fallback section describes: a non-empty `consolidation.md` is reused and never rewritten, no story is re-expanded, and a Failure Fallback caused by a missing or empty `consolidation.md` can recover here. Then run Persist audit-result.json and Patch Validation and Application on success, or the Failure Fallback on failure, and fire this gate again on the resulting `unresolved[]`. No `oqDecisions[]` entry is recorded for this choice.
 
 - **[Resolve]:** Read `${CLAUDE_PLUGIN_ROOT}/commands/references/plan/phase-3d5-resolve.md` in full and follow it. It appends confirmed criteria through `apply-audit-patches --resolve`, appends the `oqDecisions[]` entries the verb returns, and builds `auditOpen` from the findings left open. Proceed to Phase 3e.
 
@@ -113,11 +123,11 @@ After the second retry (`auditRetries` is 2) the stub gate falls back to the two
 
   It annotates the `notes` of each staged story an entry names with `[audit-deferred: unresolved — review before execution]` and the finding (an idx with no staged file is never annotated). When `audit-result.json` is the Failure Fallback stub (only its `status` of `audit-failed` marks it, never the `_audit` sentinel), every staged story gets a note that the cross-story audit did not run, and `annotated` lists every staged idx; any other `_audit` entry is recorded in `oqDecisions[]` only, with no story annotated, and the stub still yields one `auditUnresolved:_audit` decision and prints `{annotated, oqDecisions}`. Append every `oqDecisions[]` entry it returns to the working-memory `oqDecisions[]` — one per unresolved item, annotated or not. Set the working-memory `auditOpen` to one `{message, stories: [storyIdx]}` per `unresolved[]` entry, with `message` sanitized as above and `storyIdx` the entry's own value (a staged idx string or `_audit`, never a US-NNN id). A non-zero exit stops the plan here with `RUN_DIR` preserved; story-merge has not run. Proceed to Phase 3e.
 
-- **[Edit outline]:** follow the section Edit Outline After Expansion in `commands/references/plan/phase-3c-outline-gate.md` (Read it first). When the edit changed something a story reads, it ends by re-running Phase 3d.5 in full, so this gate fires again on the new `unresolved[]`; an edit that changed nothing returns here with the findings as they were. It resets `auditRetries` to 0 and rewrites `consolidation.md` unconditionally (Retry audit does neither). No `oqDecisions[]` entry is recorded for this choice.
+- **[Change the story list]:** follow the section Edit Outline After Expansion in `commands/references/plan/phase-3c-outline-gate.md` (Read it first). When the edit changed something a story reads, it ends by re-running Phase 3d.5 in full, so this gate fires again on the new `unresolved[]`; an edit that changed nothing returns here with the findings as they were. It resets `auditRetries` to 0 and rewrites `consolidation.md` unconditionally (Run the check again does neither). No `oqDecisions[]` entry is recorded for this choice.
 
 - **[Abort]:** stop plan generation before `story-merge` is invoked. `RUN_DIR` is preserved for inspection (never deleted on this path, matching the existing Phase 3e story-merge-failure convention). No `tasks.json` is written this run, `roadmap-set-status` is not called, and no `oqDecisions[]` entries are recorded for this gate.
 
-**Agent-mode fallback:** when `INTERACTIVE_MODE=agent`, this gate never presents AskUserQuestion, and neither `Resolve` nor `Edit outline` exists. When `audit-result.json` is the stub (status `audit-failed`) and `auditRetries` is 0, first retry the audit once automatically, with one log line per attempt, `[plan] agent-mode: phase-3d.5 audit retry <auditRetries> of 1`; a second failure falls through to the auto-deferral below unchanged. It then auto-selects **Defer as open**, running the same `--annotate-deferred` call with the fixed system-authored reason `"agent-mode auto-deferral (no interactive review available)"` and `--agent-deferral` added, builds `auditOpen` as Defer as open does, and records `oqDecisions[]` as the interactive path. Emit exactly one log line:
+**Agent-mode fallback:** when `INTERACTIVE_MODE=agent`, this gate never presents AskUserQuestion, and neither `Resolve` nor `Change the story list` exists. When `audit-result.json` is the stub (status `audit-failed`) and `auditRetries` is 0, first retry the audit once automatically, with one log line per attempt, `[plan] agent-mode: phase-3d.5 audit retry <auditRetries> of 1`; a second failure falls through to the auto-deferral below unchanged. It then auto-selects **Defer as open**, running the same `--annotate-deferred` call with the fixed system-authored reason `"agent-mode auto-deferral (no interactive review available)"` and `--agent-deferral` added, builds `auditOpen` as Defer as open does, and records `oqDecisions[]` as the interactive path. Emit exactly one log line:
 
 ```
 agent-mode: phase-3d.5-unresolved-gate deferred <N> unresolved item(s); flagged <F> stories for review

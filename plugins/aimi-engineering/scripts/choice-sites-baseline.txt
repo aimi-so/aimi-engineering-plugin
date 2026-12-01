@@ -33,7 +33,6 @@ references/brainstorm/phase-3-5-roadmap-gate.md	mention	2	# skip statement for a
 references/brainstorm/phase-3-5-roadmap-gate.md	pending	1	# fixed roadmap approval question; a later story rewrites it into a choice block
 references/brainstorm/step-0-7-design-handoff-offer.md	mention	1	# skip statement for agent mode
 references/brainstorm/step-0-7-design-handoff-offer.md	pending	1	# fixed two-option offer; a later story rewrites it into a choice block
-references/plan/phase-3d-validate-retry.md	pending	1	# fixed picker for stories that failed to expand; a later story rewrites it into a choice block
 references/brainstorm/phase-4-pre-save.md	runtime	2	# open questions asked one by one, each composed at run time from the brainstorm text
 references/brainstorm/phase-4-pre-save.md	mention	1	# agent-mode fallback that skips the question
 references/brainstorm/phase-0-assess-clarity.md	pending	1	# fixed question offering to plan now; a later story rewrites it into a choice block
@@ -49,17 +48,14 @@ references/plan/phase-1-6-research-consolidation.md	mention	1	# skip statement w
 references/plan/phase-0-design-bundle-detection.md	runtime	1	# design-file picker whose options are the candidates found at run time
 references/plan/error-handling.md	mention	4	# table cells that cross-reference pickers owned by other phase files
 references/brainstorm/phase-4-capture.md	mention	1	# states that no question is asked for the aesthetic direction
-references/plan/phase-3d5-resolve.md	pending	1	# fixed three-option picker per audit finding; a later story rewrites it into a choice block
 references/plan/phase-2-5-spec-flow-gap-gate.md	runtime	2	# gap question composed at run time from the spec-flow text
 references/plan/phase-0-open-questions-gate.md	runtime	1	# open question relayed at run time from the brainstorm
 references/plan/phase-0-issue-confirmation.md	mention	1	# agent-mode note that no question is asked
 references/plan/phase-3d5-audit-apply-gate.md	mention	2	# no-op statement for an empty list and the agent-mode fallback; neither asks
-references/plan/phase-3d5-audit-apply-gate.md	pending	1	# fixed four-option gate over the unresolved findings; a later story rewrites it into a choice block
 references/plan/phase-0-scope-context-classification.md	mention	1	# skip statement for agent mode
 references/plan/phase-1-8-open-questions-and-scope-gates.md	runtime	3	# open questions and verifier conflicts relayed at run time from research and verifier output
 references/plan/phase-1-8-open-questions-and-scope-gates.md	mention	2	# agent-mode fallbacks that skip the question
 references/plan/phase-3c-outline-gate.md	mention	2	# skip statement for agent mode and the preamble lines placed before the picker
-references/plan/phase-3c-outline-gate.md	pending	1	# fixed outline approval picker; a later story rewrites it into a choice block
 references/execute/step-2-per-project-branch-setup.md	pending	1	# fixed per-repository branch question; a later story rewrites it into a choice block
 references/execute/step-0-9-split-detection.md	runtime	1	# phase picker whose options are the claimable phases found at run time
 references/execute/phase-completion-next-phase.md	pending	1	# fixed two-option next-phase question; a later story rewrites it into a choice block

@@ -61,14 +61,17 @@ When `outlineWarnings` is non-empty, prepend each line from `outlineWarnings` as
 ```
 (emit only the lines present in `outlineWarnings` — the examples above show the possible formats)
 
-Present via AskUserQuestion with these options:
+Present via AskUserQuestion with this block, an English template translated at run time under the Adaptive Language Rule (`commands/references/user-communication.md`). The five options are the actions of an edit loop, so none is recommended and none carries a cost line:
 
-```
-Approve — proceed to expansion
-Rename <idx> — change a story title/summary
-Add — insert a new story at a position
-Remove <idx> — remove a story from the outline
-Reorder — change story order
+```choice edit
+What changes for you: each story is written out in full only after you approve this list, so this is the cheapest moment to change what gets built.
+Do you approve this list of stories, or do you want to change it first?
+Options:
+Approve — Start writing each story in full, exactly as listed.
+Rename <idx> — Change the title and summary of one story.
+Add — Insert a new story at a position you choose.
+Remove <idx> — Take one story out of the list.
+Reorder — Change the order of the stories.
 ```
 
 **Foundation carve-out (when the outline carries at least one foundation entry, Phase 3b's Foundation-first rule):** the **protected set** is every current outline entry whose own `foundationEntry` field is `true` — identify them by that field, never by position alone, though the Foundation-first rule guarantees they occupy the contiguous front block `"01"` … `"0M"`, where `M` is the number of protected entries. Each protected entry is the foundation story of the repository named by its own `foundationProject` and is immutable through this gate. Reject the operation and re-present the gate when the user selects:
@@ -143,7 +146,7 @@ Loop until the user selects **Approve**.
 
 ### Edit Outline After Expansion
 
-Reached from the `Edit outline` option of the Failure Budget (Phase 3d) and of the Phase 3d.5 Unresolved Gate, never otherwise. **Interactive only**: the option is not offered when `INTERACTIVE_MODE=agent` (specFlow:CriticalQ3). It lets the outline change after stories were expanded without throwing the expansion away: a pure index shift is renamed by a verb, and only the stories the edit really affects are expanded again.
+Reached from the `Change the story list` option of the Failure Budget (Phase 3d) and of the Phase 3d.5 Unresolved Gate, never otherwise. **Interactive only**: the option is not offered when `INTERACTIVE_MODE=agent` (specFlow:CriticalQ3). It lets the outline change after stories were expanded without throwing the expansion away: a pure index shift is renamed by a verb, and only the stories the edit really affects are expanded again.
 
 1. **Keep the outline as it was.** Copy it under a name that ends in `-outline.json`, so `story-merge` reads it as a sidecar and the staging guard's `NN-` pattern never meets it:
 
@@ -162,9 +165,9 @@ Reached from the `Edit outline` option of the Failure Budget (Phase 3d) and of t
    printf '%s' "$SHIFT_REPORT" | jq -c '{renamed, removed, reexpand, expand, auditInvalidated}'
    ```
 
-   A non-zero exit changed nothing: surface the verb's message, copy `pre-edit-outline.json` back over `outline.json`, and return to the gate that offered `Edit outline`.
+   A non-zero exit changed nothing: surface the verb's message, copy `pre-edit-outline.json` back over `outline.json`, and return to the gate that offered `Change the story list`.
 
-   A story whose own `summary` was edited is in `reexpand`, so narrowing a story's scope here expands that story again. When `auditInvalidated` is `false` the edit changed nothing a story reads: say so, skip steps 4 to 6, and return to the gate that offered `Edit outline` with its findings as they were.
+   A story whose own `summary` was edited is in `reexpand`, so narrowing a story's scope here expands that story again. When `auditInvalidated` is `false` the edit changed nothing a story reads: say so, skip steps 4 to 6, and return to the gate that offered `Change the story list` with its findings as they were.
 
 4. **Delete before re-spawning.** For every idx in `reexpand`, delete its staged file with Bash `rm -f "$RUN_DIR/<idx>-<slug>.json"` (the name is `renamed[].file` when the file moved, otherwise unchanged) before its expander is spawned: the staging guard denies a Write over an existing `NN-*.json`, and a kept file still carries a token to a removed entry that the new numbering now aliases. Never Edit or Write a staged file by hand. An `expand` idx has no file to delete.
 

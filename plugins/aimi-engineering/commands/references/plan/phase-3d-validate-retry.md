@@ -53,20 +53,21 @@ After 2 failed retries (3 total attempts), mark this expansion as **permanently 
 After every wave has completed (see Wave Dispatch and Producer Slice Block Preparation in the prep-blocks file):
 - **All succeeded**: proceed to Phase 3e.
 - A story whose `implementation.verify` can swallow a failing line, or that lacks a producer's `outline:NN` in `dependsOn`, fails validation in step 2b and is retried like any other. When the retry prompt names it, state the rule as: a multi-line verify must not swallow a failing line, so start it with `set -e` or chain every line with `&&`. A guard rail must be a whole top-level verify segment and a file outside the repository belongs in `implementation.outputs`; `story-merge` refuses both again at merge. `story-merge` refuses the same story again at merge (see Phase 3e), so an expansion that exhausts its retries on this rule counts as permanently failed.
-- **Some permanently failed**: surface to user via AskUserQuestion:
-  ```
-  Pass 2 expansion failed for N story(ies):
-  <list of failed idx + title>
-    held back, never spawned: <idx + title> (producer <idx> failed)   [one line per held-back entry, beneath its producer]
+- **Some permanently failed**: surface to user via AskUserQuestion, this block being an English template translated at run time under the Adaptive Language Rule (`commands/references/user-communication.md`). The failed stories are listed in it, and the held-back ones one line each beneath the story they wait on; leave that line out when none is held back. The fourth option is offered in interactive mode only:
+  ```choice
+  What changes for you: N of your planned stories could not be written, so the plan either tries them again, leaves them out, or stops, and that decides which planned work reaches your task list.
+  Stories that failed: <list of failed idx + title>
+  Not started because they need a story that failed: <idx + title> (needs <idx>)
+  How should the plan handle the stories that failed?
   Options:
-    Skip failed — proceed to story-merge without them
-    Retry with hint — provide additional context for failed stories, then re-expand
-    Abort — stop plan generation
-    Edit outline — change the outline and re-expand only what the edit affects   [interactive mode only]
+  Retry with more detail (Recommended) — Without a retry the failed stories and every story that needs them leave the plan, and one more try with extra context from you is the cheapest way to keep them. If wrong, you spend a round on stories that may fail again; nothing is written yet, so every other option is still open afterwards.
+  Continue without them — Planning goes on with the stories that were written. If wrong, the failed stories and the stories that need them are missing from your task list; running the plan again brings them back.
+  Abort — Planning stops and no task list is written this run. If wrong, the stories that did succeed are discarded too; running the plan again starts over.
+  Change the story list — Edit the list of planned stories and only the stories your change affects are written again. If wrong, a story you reword or remove is no longer planned the way it was; you can change the list again.  [interactive mode only]
   ```
-  **Edit outline** (specFlow:CriticalQ3) follows the section Edit Outline After Expansion in `commands/references/plan/phase-3c-outline-gate.md`; Read it before acting on the choice.
+  **Change the story list** (specFlow:CriticalQ3) follows the section Edit Outline After Expansion in `commands/references/plan/phase-3c-outline-gate.md`; Read it before acting on the choice.
 
-  When `INTERACTIVE_MODE=agent`, auto-select **Skip failed**, which skips the held-back closure too instead of expanding it blind, and emit one log line:
+  When `INTERACTIVE_MODE=agent`, auto-select **Continue without them**, which skips the held-back closure too instead of expanding it blind, and emit one log line:
   ```
   [plan] Pass 2: N expansion(s) permanently failed, M held back (agent-mode: skipping)
   ```
@@ -76,5 +77,5 @@ After every wave has completed (see Wave Dispatch and Producer Slice Block Prepa
 
 When an expansion is marked permanently failed, hold back its **dependent closure**: every entry reachable from it along the `edges` Wave Dispatch kept (the entries that consume what it produces, then the entries consuming theirs). Those entries are never spawned, since their expander would be told to cite a story that does not exist (specFlow:CriticalQ5). Record each as failed with the cause `held back: producer <idx> failed`, naming the nearest failed producer, and list it beneath that producer in the Failure Budget prompt above. A held-back entry is listed only as the line beneath its producer; it adds no failure of its own to the count in `N story(ies)`. An entry is not held back by a failed entry it does not consume from, even in the same wave.
 
-- **Skip failed** drops the closure along with the failed producer: no staging file exists for any of them, and Phase 3e proceeds without them.
-- **Retry with hint** re-expands the failed producers first, through Schema Validation and Retry again, and only then dispatches the closure, in wave order, with the recovered producers' slices. A producer that fails again keeps its closure held back.
+- **Continue without them** drops the closure along with the failed producer: no staging file exists for any of them, and Phase 3e proceeds without them.
+- **Retry with more detail** re-expands the failed producers first, through Schema Validation and Retry again, and only then dispatches the closure, in wave order, with the recovered producers' slices. A producer that fails again keeps its closure held back.
