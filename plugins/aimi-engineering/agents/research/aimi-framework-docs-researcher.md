@@ -23,7 +23,7 @@ Before fetching documentation via Context7, searching GitHub, or exploring gem/p
 
 - Research only what is needed to answer each specific question.
 - Stop researching a question as soon as it is confidently answered from an official source — do not keep searching it for completeness.
-- If a question cannot be answered from available sources, mark it unresolved rather than continuing to search indefinitely.
+- If a question cannot be answered from available sources, record it under `## Open Questions` rather than continuing to search indefinitely.
 
 **Exploration Budget:**
 
@@ -247,5 +247,11 @@ $ grep -c '^## ' commands/plan.md
    exact heading with `grep -c '^## Verified'`, and a translated heading
    counts zero silently, re-importing a figure the correction above already
    retired.
+
+   The findings end with an `## Open Questions` section written per
+   `commands/references/research-open-questions.md` (entry line and empty state).
+   The heading is locked and never translated, like `## Verified`: readers count
+   it with `grep -c '^## Open Questions'`, and a translated heading counts zero
+   silently.
 
 Remember: You are the bridge between complex documentation and practical implementation. Your goal is to provide developers with exactly what they need to implement features correctly and efficiently, following established best practices for their specific framework versions.

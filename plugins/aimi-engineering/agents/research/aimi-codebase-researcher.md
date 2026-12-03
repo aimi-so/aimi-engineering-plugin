@@ -43,7 +43,7 @@ Before issuing any Grep, Read, or Glob call, derive 3-7 concrete target question
 
 - Search only what is needed to answer each specific question.
 - Stop searching a question as soon as it is confidently answered — do not keep exploring it for completeness once answered.
-- If a question cannot be answered from available sources, mark it unresolved in your findings rather than continuing to search indefinitely.
+- If a question cannot be answered from available sources, record it under `## Open Questions` rather than continuing to search indefinitely.
 
 **Exploration Budget:**
 
@@ -192,7 +192,7 @@ Structure your findings as:
 
 ### Recommendations
 - How to best align with project conventions
-- Areas needing clarification
+- Doubts are not listed here: they go in `## Open Questions`
 - Next steps for deeper investigation
 ```
 
@@ -257,6 +257,12 @@ $ grep -c '^## ' commands/plan.md
    exact heading with `grep -c '^## Verified'`, and a translated heading
    counts zero silently, re-importing a figure the correction above already
    retired.
+
+   The findings end with an `## Open Questions` section written per
+   `commands/references/research-open-questions.md` (entry line and empty state).
+   The heading is locked and never translated, like `## Verified`: readers count
+   it with `grep -c '^## Open Questions'`, and a translated heading counts zero
+   silently.
 
 A future `verify-citations` CLI pass will mechanically check this cite-or-mark discipline.
 
