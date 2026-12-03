@@ -19,6 +19,8 @@ Merge all collected entries into the shared `openQuestions[]` accumulator first 
 
 **Sanitize OQ text** before passing to AskUserQuestion: strip newlines, remove any `$(` sequences, remove backtick characters, and truncate to 500 characters (same sanitization regime applied to Path Hints earlier in this pipeline). This runs before the rewrite below.
 
+**Confirm before asking.** When at least one researcher entry was collected, read `${CLAUDE_PLUGIN_ROOT}/commands/references/plan/phase-1-8a-confirm-before-asking.md` in full and run it now: it settles what a read of the cited file can settle and shows that list before the sort below.
+
 **Sort before the cap.** Sort every new entry per `commands/references/user-communication.md` § Ask or Decide (the three conditions and the always-asked topics) before the cap below, so a decidable entry is never dropped as deferred; the cap then counts only the entries left to ask.
 
 **20-OQ aggregate cap with priority sort:** if the combined count of new (unresolved, post-dedup) OQs from this phase exceeds 20, sort by researcher priority — codebase researcher OQs first, then best-practices, then learnings, then design-bundle — and present only the first 20. Emit a single warning line listing the anchors of any entries that were dropped by the cap.

@@ -76,7 +76,7 @@
         "source": "string (one of: <brainstorm-path>:L<line> | businessSpec:L<line> | designSpec:L<line> | researchFile:<basename>:OQ<n> | specFlow:CriticalQ<n> | specFlow:Gap<n> | scopeNegVerifier | scopePosVerifier | codebaseVerified | outline — for outline-gate edits recorded in Phase 3c)",
         "text": "string (the OQ text or the trimmed line containing the marker, or description of the outline edit)",
         "resolution": "string (the user's choice, or '[deferred]')",
-        "evidence": "string (optional; serialized form `evidence: <class>:<path>:<line>,<class>:<path>:<line>,...`; present only when source=codebaseVerified; comma-separated '<classification>:<path>:<line>' entries from Phase 2.4's per-root grep, truncated to 2000 chars with '…' appended when truncation fires)"
+        "evidence": "string (optional; serialized form `evidence: <class>:<path>:<line>,<class>:<path>:<line>,...`; present when source=codebaseVerified (comma-separated '<classification>:<path>:<line>' entries from Phase 2.4's per-root grep) or when source=researchFile:<basename>:OQ<n> and resolution starts with 'settled:' (the evidence text of research-oq-check, Phase 1.8a); truncated to 2000 chars with '…' appended when truncation fires)"
       }
     ],
     "maxConcurrency": "number (optional, default 20)",
