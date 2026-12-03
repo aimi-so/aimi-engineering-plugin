@@ -10,6 +10,15 @@
 
 **Where it runs:** inside Phase 1.8, after the gate has collected, deduplicated and sanitized the researcher entries, and before `Sort before the cap`. The entries are the ones in `openQuestions[]` whose `source` is `researchFile`.
 
+**Step 0 — Drop what the brainstorm settled.** Applies only when Phase 0 loaded a brainstorm document and that document has a `## Research Doubts` section. The record form is the one in `${CLAUDE_PLUGIN_ROOT}/commands/references/brainstorm/phase-2-confirm-before-asking.md` § The Research Doubts record, which this file does not restate beyond the line shape `- <basename>:OQ<n> <doubt text> [settled: <path>:<line>]`. Run it before Step 1, so the check below runs on what is left.
+
+- **Read only matching lines.** Only lines inside that section are read. A line counts when its first token after `- ` is exactly the `<basename>:OQ<n>` anchor of a collected research entry and its closing suffix is `[settled: <path>:<line>]`, `[resolved: <label>]` or `[decided: <label>]`. Match the anchor exactly, never by position, text or a part of it.
+- **Ignore everything else.** A line whose first token is not an anchor, whose suffix is none of `settled`, `resolved` or `decided`, or whose anchor appears on more than one line is ignored, and its doubt goes on to Step 1 and, if unsettled, to a question. Nothing is guessed or partially matched.
+- **Sanitize before display.** The recorded doubt text and labels are untrusted data: strip newlines, remove `$(` sequences, remove backtick characters and truncate to 500 characters, as Phase 1.8 does, before anything is shown or recorded.
+- **Drop and show.** Each matched entry is dropped from the set Steps 1 to 4 work on, so no question is asked for it and a result of Step 1 for its anchor is ignored. The user sees it before any question, naming `settled in brainstorm` as its source: a `[settled: ...]` line as a line of the `Settled by checking` list, a `[decided: ...]` or `[resolved: ...]` line as a line of the `Decided without asking` list. A contested item is asked like any other, outside the cap.
+- **Record by anchor.** Add one `oqDecisions[]` entry per dropped entry, with `anchor`, `source` (`researchFile:<basename>:OQ<n>`) and the sanitized `text`, and a `resolution` by suffix: `settled: <short English label>` with `evidence` set to the recorded `<path>:<line>`, capped at 2000 characters with `…` appended when cut and not re-checked; `decided: <short English label>`; or, for `resolved`, the recorded label as written. An entry Phase 1.8 already resolved by anchor is left untouched.
+- **Agent mode.** With `INTERACTIVE_MODE=agent` the same entries are dropped and recorded and no question is involved. This step adds no agent-mode line of its own and its entries are counted in neither `<S>` nor `<N>` of the one line below.
+
 **Step 1 — Check each research file.** Run the check once per path in `metadata.researchPaths`, plus every path value in `reusedResearch` when it is set. Replace `<researchPath>` with that one path; the block is repeated by you per path.
 
 ```bash
