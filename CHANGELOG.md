@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.172.0] - 2026-12-03
+
+Brainstorm and plan check each doubt a researcher left against the file it cited before they ask it, so the user is asked only about what a quick read-only check could not settle, and is shown what was settled so it can be contested.
+
+### Added
+- `research-oq-check <research-file>`, a read-only verb (`scripts/research_oq.py`) that reads the `## Open Questions` section of one research file and checks each doubt's name against the cited file and then against the project. It answers one status per doubt (`settled`, `contradicted`, `not-found`, `refused`, `not-checkable`) with the `path:line` it read or what it tried, and only `settled` closes a doubt. It writes nothing, starts no subprocess and is approved without a prompt (`hooks/auto-approve-cli.sh` Pattern 2). Without `python3` it never refuses: it prints `"checked": false` with an empty entry list at exit 0, and every doubt is then asked.
+- `commands/references/research-open-questions.md`, the fixed format a research file leaves its doubts in: the `## Open Questions` heading, one entry line with `cited`, `tried` and `name` fields, the empty state and the `<basename>:OQ<n>` anchor. The five research agents write their doubts in it.
+- `commands/references/plan/phase-1-8a-confirm-before-asking.md`: Phase 1.8a runs the check per research file inside Phase 1.8, shows a `Settled by checking` list before any question, records each settled doubt in `oqDecisions[]` by anchor and keeps settled doubts out of the 20-question cap. A doubt on an always-asked topic, or one whose answer would add or remove plan work, is never settled by it.
+- `commands/references/brainstorm/phase-2-confirm-before-asking.md`: the same check before brainstorm's Ask or Decide sort, with a locked English `## Research Doubts` section written into the brainstorm document by `phase-4-pre-save.md`. Plan's Phase 1.8a reads that section and does not ask a doubt it records as settled, decided or resolved.
+- Six test modules under `scripts/tests/`: `test_research_oq.py`, `test_research_open_questions.py`, `test_research_agents_open_questions.py`, `test_confirm_before_asking_plan.py`, `test_research_questions_confirm.py` and `test_plan_skips_brainstorm_settled.py`.
+
+### Changed
+- A doubt the check could not settle is asked with a line saying it is unconfirmed and what was tried, instead of being relayed as a finding.
+- The Phase 1.8 gate collects researcher doubts through the fixed format and deduplicates by anchor, so a doubt settled earlier is not asked again.
+- `docs/dev/cli-verbs.md`, `docs/dev/routers.md` and the root `CLAUDE.md` describe the verb, the two step files, the new tests and the reference counts re-measured from the tree.
+
 ## [1.171.0] - 2026-12-01
 
 The plugin's fixed questions now open with what the answer changes for the reader, recommend one option and say what each other option costs and whether it can be undone, and findings that a quick read-only check can settle are decided without asking.
