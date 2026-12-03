@@ -24,6 +24,7 @@ PRESENT = PREFIX + "phase-2-present-questions.md"
 RESEARCH = PREFIX + "phase-1-research.md"
 APPROACH = PREFIX + "phase-3-resolve-approach.md"
 PRE_SAVE = PREFIX + "phase-4-pre-save.md"
+CONFIRM = PREFIX + "phase-2-confirm-before-asking.md"
 FILES = [QUESTIONS, PRESENT, RESEARCH, APPROACH, PRE_SAVE]
 
 SECTIONS = ("§ Ask or Decide", "§ Impact-First Choices")
@@ -118,3 +119,83 @@ def test_agent_mode_adds_no_decided_list_token():
     end = present.index("### Adaptive Rounds")
     assert "[decided:" not in present[start:end]
     assert "Decided without asking" not in present[start:end]
+
+
+# --- Confirm before asking (the Phase 2 step that checks research doubts) ---
+
+STATUSES = ("settled", "contradicted", "not-found", "not-checkable", "refused")
+
+
+def test_confirm_file_states_the_check_and_its_statuses():
+    t = text_of(CONFIRM)
+    assert "research-oq-check" in t
+    assert "research-open-questions.md" in t
+    for status in STATUSES:
+        assert "`" + status + "`" in t, status
+    assert "checked: false" in t
+    assert "Not confirmed: tried" in t
+    assert "Settled by checking" in t
+    for section in SECTIONS:
+        assert section in t, section
+    assert "AskUserQuestion" not in t
+    assert "```" not in t
+    # The Not-confirmed line is placed before the Source line.
+    assert t.index("Not confirmed: tried") < t.index("`Source:`")
+    # The anchor token stays out of what the user reads.
+    assert re.search(r"never shows the `OQ<n>` token", t)
+
+
+def test_confirm_file_defines_the_research_doubts_record():
+    t = text_of(CONFIRM)
+    assert "## Research Doubts" in t
+    assert "`## Open Questions`" in t
+    assert t.index("before `## Open Questions`") > t.index("## Research Doubts")
+    for suffix in ("[settled: <path>:<line>]", "[resolved: <short English label>]", "[decided: <short English label>]"):
+        assert suffix in t, suffix
+    assert "- <basename>:OQ<n> <doubt text>" in t
+    assert "at least one line" in t
+    assert "never counts this section" in t
+
+
+def test_confirm_file_keeps_agent_mode_to_one_log_line():
+    t = text_of(CONFIRM)
+    logs = re.findall(r"agent-mode: [^`\n]*", t)
+    assert logs == ["agent-mode: research-oq-check settled <S> of <N> research doubts"]
+    assert "no settled list is shown" in t
+
+
+def test_settled_list_precedes_decided_list():
+    present = text_of(PRESENT)
+    picker = present[present.index("**If `INTERACTIVE_MODE=picker`:**"):present.index("**Agent-mode fallback:**")]
+    assert "Settled by checking" in picker
+    assert "Decided without asking" in picker
+    assert picker.index("Settled by checking") < picker.index("Decided without asking")
+    assert "phase-2-confirm-before-asking.md" in picker
+    assert "[resolved: <short English label>]" in picker
+
+
+def test_agent_mode_adds_no_settled_list_token():
+    present = text_of(PRESENT)
+    start = present.index("**Agent-mode fallback:**")
+    end = present.index("### Adaptive Rounds")
+    assert "Settled by checking" not in present[start:end]
+    assert "Decided without asking" not in present[start:end]
+
+
+def test_questions_file_adds_the_candidates_before_the_sort():
+    t = text_of(QUESTIONS)
+    assert "researchDoubtCandidates" in t
+    assert t.index("researchDoubtCandidates") < t.index("**Ask or decide.**")
+
+
+def test_pre_save_writes_the_research_doubts_section():
+    t = text_of(PRE_SAVE)
+    sections = heading_slices(t, r"^Research Doubts Section$")
+    assert len(sections) == 1
+    body = sections[0]
+    assert "## Research Doubts" in body
+    assert "before `## Open Questions`" in body
+    assert "phase-2-confirm-before-asking.md" in body
+    gate = heading_slices(t, r"Blocking Gate")
+    assert len(gate) == 1
+    assert "## Research Doubts" in gate[0] and "never counted" in gate[0]

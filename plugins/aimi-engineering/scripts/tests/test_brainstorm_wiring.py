@@ -73,6 +73,7 @@ PHASE_FILES = ("phase-0-assess-clarity.md", "phase-1-research.md")
 LATE_PHASE_ENTRIES = (
     ("phase-1-7-ui-detection.md", "Phase 1.7: UI Feature Detection", None),
     ("phase-1-8-foundation-detection.md", "Phase 1.8: Greenfield Foundation Detection", None),
+    ("phase-2-confirm-before-asking.md", "Phase 2 Confirm Before Asking", None),
     ("phase-2-questions.md", "Phase 2: Batched Questions", None),
     ("phase-2-visual-variant-rendering.md", "Phase 2 Visual Variant Rendering", ("Aesthetic Direction", "Differentiation", "visualOverridePending = true", "skip the file")),
     ("phase-2-present-questions.md", "Phase 2 Present Questions", None),
@@ -362,7 +363,7 @@ def check_detection_precedes_the_first_research_task(corpus):
 
 
 def check_late_phases_are_router_entries_in_order(corpus):
-    """The twelve Phase 1.7 to 3.9 files exist, each has one Read line, in phase order after Phase 1 and before Phase 4, with the stated Applies when line."""
+    """The thirteen Phase 1.7 to 3.9 files exist, each has one Read line, in phase order after Phase 1 and before Phase 4, with the stated Applies when line."""
     if ROUTER_KEY not in corpus:
         return NO_ROUTER
     router = corpus[ROUTER_KEY]
