@@ -115,7 +115,7 @@ find_aimi_root() {
 # bare positional arguments of the verbs in _PATH_ARG_POSITIONAL_VERBS (never
 # the value of a flag); a story id, a reason or a branch name is never touched.
 _PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve --workdir --env-file "
-_PATH_ARG_POSITIONAL_VERBS=" archive-task research-lookup extract-sections extract-prototype-sections index-prototype-anchors measure-command-file inspect-prototype-kit import-prototype-kit "
+_PATH_ARG_POSITIONAL_VERBS=" archive-task research-lookup research-oq-check extract-sections extract-prototype-sections index-prototype-anchors measure-command-file inspect-prototype-kit import-prototype-kit "
 _rebase_invocation_relative_args() {
   local verb="$1"; shift
   local prev="" arg candidate
@@ -15708,6 +15708,68 @@ cmd_research_figures() {
      + (if ($unrec | length) > 0 then {unrecorded: $unrec} else {} end)'
 }
 
+# research-oq-check: check each research doubt against its cited file or the code
+# Usage: aimi-cli.sh research-oq-check <research-file>
+#
+# A READ: nothing is written. The `## Open Questions` section of one research
+# file is read (format: commands/references/research-open-questions.md) and each
+# doubt that names an identifier and a cited file is checked against that file,
+# then against the project, in one crossing into research_oq.py. The research
+# file is an ARGUMENT, so validate_path_in_project confines it here before
+# python3 starts; the cited paths come out of the document and are confined
+# inside the module with tasks.confined_spec_path.
+#
+# Without python3 the verb DEGRADES instead of refusing, and never calls
+# check_python3: it prints `checked: false` with no entries and one stderr line,
+# exit 0, so a caller reads every doubt of the file as not checkable. That is
+# the same reader shape as _models_python3_or_degrade, and for the same reason:
+# an exit 1 here would stop /aimi:plan and /aimi:brainstorm at a step whose
+# honest fallback is "ask the user", which is what an unchecked doubt gets.
+cmd_research_oq_check() {
+  local file_path=""
+  local usage="Usage: aimi-cli.sh research-oq-check <research-file>"
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -*)
+        echo "$usage" >&2
+        exit 1
+        ;;
+      *)
+        if [ -n "$file_path" ]; then
+          echo "Error: research-oq-check: one path at a time (unexpected: $1)" >&2
+          echo "$usage" >&2
+          exit 1
+        fi
+        file_path="$1"
+        shift
+        ;;
+    esac
+  done
+
+  if [ -z "$file_path" ]; then
+    echo "$usage" >&2
+    exit 1
+  fi
+
+  # Confinement FIRST, before the path is stat'd or opened: it arrived as a CLI
+  # ARGUMENT, so validate_path_in_project is the sole authority over it.
+  validate_path_in_project "$file_path"
+
+  if [ ! -f "$file_path" ]; then
+    echo "Error: research-oq-check: File not found: $file_path" >&2
+    exit 1
+  fi
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "Warning: research-oq-check: python3 is required to check research doubts and was not found; nothing was settled." >&2
+    jq -cn --arg file "$file_path" '{file: $file, checked: false, entries: []}'
+    return 0
+  fi
+
+  python3 "$(_aimi_script_py research_oq.py)" --file "$file_path" --project-root "$PROJECT_ROOT"
+}
+
 # ============================================================================
 # story-merge: Consolidate staging files into a validated tasks.json
 # Usage: aimi-cli.sh story-merge --staging-dir <dir> --output <path>
@@ -19740,6 +19802,27 @@ COMMANDS:
                               Path confinement mirrors research-lookup (validate_path_in_project
                               on the ARGUMENT, before the file is opened); missing file or
                               missing <path> arg -> error/usage on stderr, exit 1.
+    research-oq-check <research-file>
+                              Check each doubt under a research file's '## Open Questions'
+                              section against its cited file and then the project, read-only,
+                              as JSON: {file, checked, entries[]}, one entry per top-level
+                              doubt in order, each {anchor, status, name, cited, evidence,
+                              tried}. anchor is <file name with .md>:OQ<n>. status is one of
+                              settled (the cited file holds the name; evidence is
+                              <path>:<line>: <text>), contradicted (the cited file lacks the
+                              name but a fixed-string search of the project finds it; evidence
+                              names that hit), not-found (a search that finds nothing settles
+                              nothing), not-checkable (no name, a name that fails the symbol
+                              rule, or cited: none; nothing read or searched) or refused (a
+                              cited path outside the project, under .aimi/ other than
+                              .aimi/solutions/, or naming a secrets file; nothing read or
+                              searched). tried says in plain words what was tried and why it
+                              stopped. A None or absent section prints "entries": [].
+                              Writes no file. The ARGUMENT is confined by
+                              validate_path_in_project before python3 starts; a missing file
+                              or a bad flag exits 1. Without python3 it degrades, never
+                              refuses: {"checked": false, "entries": []}, one stderr line,
+                              exit 0.
     extract-sections <file> --anchors "<titles>" [--all-headings]
                               Print only the requested sections (any heading level 2 or
                               deeper; h1 is not matchable) of a research .md file,
@@ -20903,6 +20986,7 @@ main() {
     archive-task)      cmd_archive_task "${2:-}" ;;
     research-lookup)   shift; cmd_research_lookup "$@" ;;
     research-figures)  shift; cmd_research_figures "$@" ;;
+    research-oq-check) shift; cmd_research_oq_check "$@" ;;
     research-gc)       cmd_research_gc ;;
     extract-sections)  shift; cmd_extract_sections "$@" ;;
     extract-prototype-sections) shift; cmd_extract_prototype_sections "$@" ;;

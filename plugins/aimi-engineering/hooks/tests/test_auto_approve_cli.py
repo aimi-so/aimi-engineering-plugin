@@ -332,6 +332,17 @@ def test_the_two_read_only_execution_readers_are_approved(line):
     assert run_hook(line), f"a read-only verb shape was not auto-approved:\n  {line}"
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "$AIMI_CLI research-oq-check .aimi/research/2026-01-01-topic.md",
+        "${AIMI_CLI} research-oq-check docs/research.md",
+    ],
+)
+def test_research_oq_check_is_approved(line):
+    assert run_hook(line), f"the read-only doubt check was not auto-approved:\n  {line}"
+
+
 def test_patch_metadata_is_a_writer_and_keeps_prompting():
     assert not run_hook("$AIMI_CLI patch-metadata --tasks-file t.json --from p.json")
 
