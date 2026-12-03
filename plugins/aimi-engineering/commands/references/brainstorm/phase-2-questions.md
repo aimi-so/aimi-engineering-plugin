@@ -4,7 +4,7 @@
 
 ## Phase 2: Batched Questions
 
-Using the user's feature description and consolidated research findings (from Step 1c), generate **3-5 batched multiple-choice questions**. Include any conflict-based questions surfaced during consolidation.
+Using the user's feature description and consolidated research findings (from Step 1c), generate **3-5 batched multiple-choice questions**. Include any conflict-based questions surfaced during consolidation. Add the `researchDoubtCandidates` handed on by `phase-2-confirm-before-asking.md` (unsettled research doubts, each carrying its anchor and verb status) to the same pool before the sort below; its conflict-based questions from Step 1c stay as they are.
 
 ### Question Generation Rules
 

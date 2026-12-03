@@ -8,7 +8,7 @@ Branch on `INTERACTIVE_MODE` (resolved in Step 0.5):
 
 **If `INTERACTIVE_MODE=picker`:**
 
-First show the "Decided without asking" list built in `phase-2-questions.md` (skip it when nothing was decided alone; each item keeps its `[decided: <short English label>]` record), then ask only the remaining questions. Compose each per `commands/references/user-communication.md` § Ask or Decide and § Impact-First Choices.
+First show the `Settled by checking` list built in `phase-2-confirm-before-asking.md` (skip it when nothing was settled), then the "Decided without asking" list built in `phase-2-questions.md` (skip it when nothing was decided alone; each item keeps its `[decided: <short English label>]` record), then ask only the remaining questions. Compose each per `commands/references/user-communication.md` § Ask or Decide and § Impact-First Choices. Put no pause question between the lists and the questions. After the user answers a question that came from a research doubt, add its record under that doubt's anchor to `researchDoubtRecords` as `[resolved: <short English label>]`, as defined in `phase-2-confirm-before-asking.md`.
 
 Emit **one picker call per question**. Use **AskUserQuestion** (translator
 rewrites to OpenCode's native `question` tool). Each call includes the

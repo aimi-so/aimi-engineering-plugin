@@ -33,6 +33,10 @@
 
 *Agent-mode fallback: if `INTERACTIVE_MODE=agent`, move every open question to a "Deferred Questions" section (one line per question) instead of asking. Log: `agent-mode: phase-4-open-questions deferred <N> questions`.*
 
+### Research Doubts Section
+
+After the template is filled and before the write, add the `## Research Doubts` section placed before `## Open Questions`, in the form `phase-2-confirm-before-asking.md` defines. Its lines are the `settledRecords`, the `researchDoubtRecords` and the doubts decided alone. Write the section only when it holds at least one line; write no heading and no placeholder otherwise. In agent mode write the settled lines only.
+
 ### Pre-Save Checklist (Blocking with Override)
 
 Body rules above are the source of truth. The checklist below surfaces only blocking gates and net-new constraints not already enforced by the body.
@@ -49,6 +53,8 @@ Before writing the brainstorm document, count entries under `## Open Questions` 
 - a `[resolved: <choice>]` suffix
 - a `[deferred: <reason>]` suffix
 - a `[decided: <short English label>]` suffix
+
+The `## Research Doubts` section is never counted by this gate.
 
 If count > 0: STOP. Loop AskUserQuestion until count == 0. Each answer appends `[resolved: <choice>]` (or `[deferred: <reason>]`) to the OQ line. Re-running save on a file whose OQ lines already carry `[resolved: ...]`, `[deferred: ...]` or `[decided: ...]` sentinels does not re-prompt — the sentinel suffix acts as the idempotency marker.
 
