@@ -83,10 +83,9 @@ both to the root group (project "."), and there is no repository under "."
 to execute in.
 
 What you can do:
-  - Re-plan this phase with a full-stack implementation scope
-    (`/aimi:plan --phase [PHASE_ID]`, choosing full-stack when asked for
-    implementation scope — internally `--split full-stack`) so every story
-    carries its own `project` path and routes to the repository that owns it.
+  - Re-run `/aimi:plan --phase [PHASE_ID]` for this phase. When the pair
+    on disk already has every story naming one repository,
+    delete or move the stale pair so the single file is used.
   - Or run /aimi:execute from inside a single repository that has its own
     .aimi/ directory, so AIMI_ROOT is that repository and phase mode applies
     to it alone. This forfeits the shared `roadmap.json` and the single phase
@@ -110,9 +109,9 @@ itself a git repository (see `.aimi/known-gaps/2026-07-27-US-001.md`) — it is
 not one here.
 
 What you can do:
-  - Give every story its own `project` path and re-plan
-    (`/aimi:plan --phase [PHASE_ID]`), so each one routes to the repository
-    that owns it.
+  - Re-run `/aimi:plan --phase [PHASE_ID]` for this phase. When the pair
+    on disk already has every story naming one repository,
+    delete or move the stale pair so the single file is used.
   - Or run /aimi:execute from inside a single repository that has its own
     .aimi/ directory, so AIMI_ROOT is that repository and phase mode applies
     to it alone. This forfeits the shared `roadmap.json` and the single phase
