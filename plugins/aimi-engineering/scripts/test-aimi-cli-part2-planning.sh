@@ -9392,7 +9392,7 @@ test_split_detect_exit_codes_and_bad_input() {
 # underneath "." to execute in. split-detect must refuse the pair rather than
 # binding to a parent folder with nothing to run, while staying a query: exit
 # 0, mode "none", empty pool shape, and a degradedReason naming the condition
-# and the --split full-stack re-plan instruction.
+# and the re-run /aimi:plan remedy.
 # Numbered TC50 (not TC47) to stay globally unique -- TC47-TC49 are already
 # used by the story-merge project-axis tests earlier in this file.
 test_split_detect_refuses_unrooted_pair_in_non_git_aimi_root() {
@@ -9417,8 +9417,8 @@ test_split_detect_refuses_unrooted_pair_in_non_git_aimi_root() {
   local reason; reason=$(printf '%s' "$out" | jq -r '.degradedReason')
   assert_contains "git repository" "$reason" \
     "TC50: degradedReason names the non-git AIMI_ROOT condition"
-  assert_contains "--split full-stack" "$reason" \
-    "TC50: degradedReason instructs the reader to re-plan with --split full-stack"
+  assert_contains "re-run /aimi:plan" "$reason" \
+    "TC50: degradedReason instructs the reader to re-run /aimi:plan"
 
   rm -rf "$d"
 }
@@ -9484,7 +9484,7 @@ test_split_detect_dir_scope_refusal_matches_flat_scope() {
   assert_eq "0" "$(printf '%s' "$out" | jq -r '.activeCount')" "TC52: activeCount is 0"
   local reason; reason=$(printf '%s' "$out" | jq -r '.degradedReason')
   assert_contains "git repository" "$reason" "TC52: degradedReason names the condition under --dir too"
-  assert_contains "--split full-stack" "$reason" "TC52: degradedReason instructs re-plan under --dir too"
+  assert_contains "re-run /aimi:plan" "$reason" "TC52: degradedReason instructs re-run of /aimi:plan under --dir too"
 
   rm -rf "$d"
 }

@@ -43,7 +43,7 @@ while IFS= read -r member; do
     ""|null|.)
       if [ "$AIMI_ROOT_IS_GIT_REPO" != true ]; then
         echo "Root group (project \".\") in $split_file, but AIMI_ROOT is not a git repository: $AIMI_ROOT" >&2
-        echo "This is a multi-repo layout — AIMI_ROOT is a parent folder holding several repos, so the root group has no repository to execute in. Give every story its own project path and re-plan, or run /aimi:execute from inside the repo that owns this work." >&2
+        echo "This is a multi-repo layout — AIMI_ROOT is a parent folder holding several repos, so the root group has no repository to execute in. Re-run /aimi:plan for this phase (when the pair on disk already has every story naming one repository, delete or move the stale pair so the single file is used), or run /aimi:execute from inside the repo that owns this work." >&2
         exit 1
       fi
       SPLIT_ROOT="$AIMI_ROOT"

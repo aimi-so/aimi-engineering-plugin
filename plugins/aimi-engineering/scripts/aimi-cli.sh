@@ -16840,7 +16840,7 @@ cmd_split_detect() {
           anchor="null"
           members="[]"
           declared_total="0"
-          degraded_reason="AIMI_ROOT (${PWD}) is not a git repository — this is a multi-repo layout, a parent folder holding multiple git repositories as subfolders. The legacy pair ${fe_path} / ${be_path} has no metadata.splitGroup marker and would route to the root group \".\", which has no repository to execute in. Re-plan with --split full-stack so every story carries its own project, then re-run."
+          degraded_reason="AIMI_ROOT (${PWD}) is not a git repository — this is a multi-repo layout, a parent folder holding multiple git repositories as subfolders. The legacy pair ${fe_path} / ${be_path} has no metadata.splitGroup marker and would route to the root group \".\", which has no repository to execute in. To fix it, re-run /aimi:plan for this phase; when every story of the pair on disk already names one repository, delete or move the stale pair so the single file is used."
           break
         fi
         # Frontend first, backend second — the order the two-file writer and
