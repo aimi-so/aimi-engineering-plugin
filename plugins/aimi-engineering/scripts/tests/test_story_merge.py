@@ -188,7 +188,9 @@ def test_the_axis_is_decided_by_distinct_project_count_and_nothing_else():
         label for label in CASES if any(p.endswith("-frontend-tasks.json") for p in _written(label))
     ]
     assert not set(project_axis) & set(side_axis), "no case may take both axes"
-    assert len(project_axis) >= 10 and len(side_axis) >= 10
+    # Two one-project cases left the SIDE axis when a non-git root began writing
+    # one file for them, so the floor is eight, not ten.
+    assert len(project_axis) >= 10 and len(side_axis) >= 8
 
     for label in project_axis:
         total = _docs(label)[0]["metadata"]["splitGroup"]["total"]
@@ -260,8 +262,131 @@ def test_a_trailing_slash_groups_with_its_unslashed_twin():
     """One normalization, used by both the axis decision and the grouping pass.
     Two rules is how one branch for two repositories came back."""
     assert SM.group_key("apps/web/") == SM.group_key("apps/web")
-    assert len(_written("side-um-projeto-barra")) == 2, "one project, so the SIDE axis"
+    assert len(_written("side-um-projeto-barra")) == 1, (
+        "one project in a root that is not a git repository, so one routable file"
+    )
     assert len(_written("proj-barra-final")) == 2, "two projects that normalize apart"
+
+
+def _tagged(title, project, files):
+    story = _staging_story(title)
+    story["implementation"]["files"] = files
+    if project is not None:
+        story["project"] = project
+    return story
+
+
+_FE_FILE = "src/components/Widget.tsx"
+_BE_FILE = "app/controllers/widget_controller.rb"
+
+
+@pytest.mark.parametrize(
+    "projects,split_mode,root_is_git,expected",
+    [
+        (["apps/web", "apps/web"], "full-stack", False, True),
+        (["apps/web", "apps/web/"], "full-stack", False, True),
+        (["apps/web", "apps/web"], "full-stack", True, False),
+        (["apps/web", "apps/web"], "full-stack", None, False),
+        (["apps/web", "apps/web"], "legacy", False, False),
+        (["."], "full-stack", False, False),
+        (["."], "full-stack", True, False),
+        ([None, None], "full-stack", False, False),
+        (["apps/web", "apps/api"], "full-stack", False, False),
+        (["apps/web", "."], "full-stack", False, False),
+        (["apps/web", None], "full-stack", False, False),
+    ],
+)
+def test_single_repository_merge_decides_the_collapse(projects, split_mode, root_is_git, expected):
+    stories = [{"id": "US-00" + str(i + 1), "project": p} for i, p in enumerate(projects)]
+    assert SM.single_repository_merge(stories, split_mode, root_is_git) is expected
+
+
+def _init_git(path):
+    subprocess.run(["git", "init", "-q", str(path)], check=True, capture_output=True)
+
+
+def test_a_one_project_full_stack_merge_in_a_non_git_root_writes_one_file(tmp_path):
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", "apps/web/", [_BE_FILE]),
+    }
+    proc, doc = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == {"merged": ".aimi/tasks/out-tasks.json", "stories": 2}
+    tasks = os.path.join(str(tmp_path), ".aimi", "tasks")
+    assert sorted(n for n in os.listdir(tasks) if n.endswith(".json")) == ["out-tasks.json"]
+    assert "splitGroup" not in doc["metadata"]
+    assert [s["project"] for s in doc["userStories"]] == ["apps/web", "apps/web/"]
+
+
+def test_a_git_root_keeps_the_side_pair_for_one_project(tmp_path):
+    _init_git(tmp_path)
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", "apps/web", [_BE_FILE]),
+    }
+    proc, _ = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout)
+    assert out["frontend"].endswith("-frontend-tasks.json")
+    assert out["backend"].endswith("-backend-tasks.json")
+    tasks = os.path.join(str(tmp_path), ".aimi", "tasks")
+    assert sorted(n for n in os.listdir(tasks) if n.endswith(".json")) == [
+        "out-tasks-backend-tasks.json",
+        "out-tasks-frontend-tasks.json",
+    ]
+
+
+@pytest.mark.parametrize("project", [".", None])
+def test_a_non_git_root_keeps_the_pair_for_a_lone_dot_or_no_project(tmp_path, project):
+    files = {
+        "01-fe.json": _tagged("React Widget page", project, [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", project, [_BE_FILE]),
+    }
+    proc, _ = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 0, proc.stderr
+    assert "frontend" in json.loads(proc.stdout)
+
+
+def test_a_non_git_root_still_refuses_an_untagged_story_beside_a_tagged_one(tmp_path):
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", None, [_BE_FILE]),
+    }
+    proc, doc = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 1 and doc is None
+    assert "EVERY story needs a project" in proc.stderr
+
+
+def test_a_non_git_root_with_two_projects_still_splits_by_project(tmp_path):
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", "apps/api", [_BE_FILE]),
+    }
+    proc, _ = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 0, proc.stderr
+    tasks = os.path.join(str(tmp_path), ".aimi", "tasks")
+    assert len([n for n in os.listdir(tasks) if n.endswith("-tasks.json")]) == 2
+
+
+def test_story_merge_without_the_root_flag_keeps_the_side_pair(tmp_path):
+    """story_merge.py never calls git: the flag absent is today's behaviour."""
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", "apps/web", [_BE_FILE]),
+    }
+    files["audit-result.json"] = _audit_sidecar(files)
+    root = str(tmp_path)
+    stg = _stage(tmp_path, files)
+    os.makedirs(os.path.join(root, ".aimi", "tasks"), exist_ok=True)
+    proc = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "story_merge.py"), "--staging-dir", stg,
+         "--output", os.path.join(root, ".aimi", "tasks", "out-tasks.json"),
+         "--split", "full-stack"],
+        cwd=root, capture_output=True, text=True, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "frontend" in json.loads(proc.stdout)
 
 
 # ---------------------------------------------------------------------------

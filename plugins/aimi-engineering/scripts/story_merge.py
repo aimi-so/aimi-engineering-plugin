@@ -1817,6 +1817,31 @@ def resolve_axis(stories, split_mode):
     return "project" if distinct >= 2 else "side"
 
 
+def single_repository_merge(stories, split_mode, root_is_git):
+    """True when a full-stack merge should write ONE tasks file, not a SIDE pair.
+
+    The SIDE pair splits one repository into a frontend file and a backend file.
+    In a root that is not a git repository there is no repository for that split
+    to belong to: a plan whose stories all name one child repository (anything
+    but ".") is a single-repository plan, and a frontend/backend pair of it is
+    two files /aimi:execute cannot route. This is the one decider of that
+    collapse; resolve_axis has already accepted the plan when it is asked, so
+    an untagged story beside a tagged one never reaches here.
+
+    root_is_git is True, False or None. Only False collapses: None is the flag
+    absent (today's behaviour) and True is a git root, which keeps the pair.
+    """
+    if split_mode != "full-stack" or root_is_git is not False:
+        return False
+    keys = set()
+    for story in stories:
+        state = project_state(story.get("project"))
+        if state != "tagged":
+            return False
+        keys.add(group_key(story.get("project")))
+    return len(keys) == 1 and keys != {"."}
+
+
 # ---------------------------------------------------------------------------
 # Writing
 # ---------------------------------------------------------------------------
@@ -3558,6 +3583,10 @@ def main(argv):
     # nothing and cannot warn about a plan that was never going to be written.
     # The axis is decided ONCE, here, and the writers below only read the answer.
     split_axis = resolve_axis(stories, split_mode)
+    # The root's git-ness arrives from cmd_story_merge as "true" or "false";
+    # python never calls git. Absent is None, and None keeps today's behaviour.
+    root_is_git = {"true": True, "false": False}.get(_flag(args, "--root-is-git", ""))
+    collapse_to_one_file = single_repository_merge(stories, split_mode, root_is_git)
 
     # Same placement, same argument: ahead of --foundation, cycle detection and
     # every sweep, so a bad phase costs nothing. The bash half has already
@@ -3762,7 +3791,7 @@ def main(argv):
     # Nothing is recomputed here -- this only dispatches on the answer resolve_axis
     # already gave, so there is no second partition rule that could disagree with
     # the one the writer groups by.
-    if split_mode == "full-stack":
+    if split_mode == "full-stack" and not collapse_to_one_file:
         if split_axis == "project":
             # foundation_ids is threaded into the PROJECT writer ONLY, and as
             # the whole SET rather than one id: a dropped cross-group edge is

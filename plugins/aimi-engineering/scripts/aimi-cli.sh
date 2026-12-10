@@ -16009,6 +16009,15 @@ cmd_story_merge() {
     --split "$split_mode"
     --branch-regex "$_ROADMAP_BRANCH_REGEX"
   )
+  # The root's git-ness, always sent: a non-git root whose plan names one
+  # repository gets one tasks file rather than a frontend/backend pair, and
+  # story_merge.py never calls git, so bash answers it here with the one
+  # predicate every planning verb shares.
+  if _root_is_git; then
+    sm_args+=(--root-is-git true)
+  else
+    sm_args+=(--root-is-git false)
+  fi
   if [ "$agent_mode" = true ]; then
     sm_args+=(--agent-mode)
   fi
