@@ -8821,6 +8821,56 @@ def verify_grep_directory_findings(text, base_dir, _depth=0):
     return findings
 
 
+def _verify_dquote_subst_end(segment, open_index):
+    """Index of the `)` that closes the `$(` whose `(` sits at `open_index`, or
+    -1 when none does.
+
+    The body of a command substitution opened INSIDE double quotes is a fresh
+    command, so it starts with no quote at all: a `'` there opens single quotes
+    and a `)` inside them does not close anything. Tracks '...' and "..."
+    (parentheses count only outside quotes), backslash escapes and nested
+    parentheses; a `$(` met inside a double-quoted stretch of the body is
+    stepped over by this same function, since its own body is a fresh command
+    again. The backtick and `$((` forms are not this function's business.
+    """
+    n = len(segment)
+    depth = 1
+    quote = None
+    k = open_index + 1
+    while k < n:
+        ch = segment[k]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            k += 1
+            continue
+        if ch == "\\":
+            k += 2
+            continue
+        if ch == "'" and quote is None:
+            quote = "'"
+        elif ch == '"':
+            quote = None if quote == '"' else '"'
+        elif (
+            quote == '"'
+            and ch == "$"
+            and segment.startswith("(", k + 1)
+            and not segment.startswith("((", k + 1)
+        ):
+            inner = _verify_dquote_subst_end(segment, k + 1)
+            if inner < 0:
+                return -1
+            k = inner
+        elif quote is None and ch == "(":
+            depth += 1
+        elif quote is None and ch == ")":
+            depth -= 1
+            if depth == 0:
+                return k
+        k += 1
+    return -1
+
+
 def verify_reads(segment):
     """The variable names a segment EXPANDS: every `$NAME` and `${NAME}` in it.
 
@@ -8921,9 +8971,21 @@ def verify_reads(segment):
             continue
         j = i + 1
         if j < n and segment[j] == "(":
-            # A command substitution or arithmetic. Step over the `$` only --
-            # what is inside is scanned by this same loop, so a `$VAR` nested
-            # in it is still counted.
+            if quote == '"' and not segment.startswith("((", j):
+                # A command substitution inside double quotes: its body is a
+                # fresh command with its own quoting, so a single-quoted `$x`
+                # there is not a read and a `)` inside single quotes does not
+                # close it. Scanned on its own, then resumed after the `)`.
+                # No matching `)` falls through to the step-over below.
+                close = _verify_dquote_subst_end(segment, j)
+                if close >= 0:
+                    names |= verify_reads(segment[j + 1 : close])
+                    i = close + 1
+                    continue
+            # Arithmetic, a substitution outside double quotes, or an
+            # unterminated one. Step over the `$` only -- what is inside is
+            # scanned by this same loop, so a `$VAR` nested in it is still
+            # counted.
             i = j
             continue
         if j < n and segment[j] == "{":

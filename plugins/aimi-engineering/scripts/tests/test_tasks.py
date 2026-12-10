@@ -9205,6 +9205,29 @@ def test_verify_reads_and_verify_assigns_are_the_two_halves_of_the_question():
     assert T.verify_assigns("while read -r line; do echo x; done") == {"line"}
 
 
+def test_verify_reads_command_substitution_in_double_quotes_has_its_own_quote_context():
+    """A `$( )` opened inside double quotes starts a fresh command: a
+    single-quoted `$x` in its body is not a read, and a `)` inside single
+    quotes does not close it."""
+    # The quoted and unquoted forms agree.
+    assert T.verify_reads("echo $(cat '$x')") == set()
+    assert T.verify_reads('echo "$(cat \'$x\')"') == set()
+    # Double-quoted reads in the body are still reads.
+    assert T.verify_reads('echo "$(printf %s "$INNER")"') == {"INNER"}
+    assert T.verify_reads('"$(echo "$x")"') == {"x"}
+    # A `)` inside single quotes does not close the substitution.
+    assert T.verify_reads('echo "$(echo \')\')" "$y"') == {"y"}
+    # Nested substitution, and a read after the substitution closes.
+    assert T.verify_reads('echo "$(echo "$(echo \'$a\') $b")" "$c"') == {"b", "c"}
+    # Scope: arithmetic, backticks and an unterminated `$(` read as before.
+    assert T.verify_reads('echo "$(( 1 + $n ))"') == {"n"}
+    assert T.verify_reads('echo "`cat \'$x\'`"') == T.verify_reads("echo \"`cat '$x'`\"")
+    assert T.verify_reads('"$(cat \'$x\'') == {"x"}
+    # An escaped quote inside the body follows bash: it opens nothing.
+    assert T.verify_reads('echo "$(echo \\\'$z)"') == {"z"}
+    assert T.verify_assigns('echo "$(cat \'$x\')"') == set()
+
+
 def test_um_heredoc_citado_nao_e_varrido_por_verify_reads():
     r"""AC: a quoted delimiter suppresses every expansion in the body, so the
     body holds no reads for this function to find.
