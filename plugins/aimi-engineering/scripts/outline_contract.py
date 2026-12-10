@@ -35,12 +35,22 @@ One JSON object on stdout: {valid, errors, waves, edges, counts}.
 
   errors  [{code, idx, message}] -- the codes are exactly bad-idx,
           duplicate-idx, bad-contract, bad-token, duplicate-produces,
-          unproduced-consume, self-consume, external-also-produced, cycle.
-          `message` names the offending token.
+          unproduced-consume, self-consume, external-also-produced, cycle,
+          bad-repository, no-repositories. `message` names the offending token.
   waves   [[idx, ...], ...] -- Kahn layering over producer -> consumer edges,
           each wave sorted by idx; `[]` when the outline is invalid.
   edges   [{from, to, name}] sorted by (from, to, name).
   counts  {idx: {produces, consumes}}.
+
+When the `.aimi` root is NOT a git repository (`--root-is-git false`, with the
+child repositories the CLI found in `--repositories`, comma-joined) the report
+also carries `outline_repositories` {idx: repository} and every entry's
+`project` must name one of those repositories: a missing `project`, one outside
+the set, or `.` is a `bad-repository` error, a root with no child repository
+at all is one `no-repositories` error, and a foundation entry's `project` must
+equal its `foundationProject`. In a git root (`--root-is-git true`, or the flag
+absent) `project` keys are ignored and the report has no such field. Bash
+computes both facts; this module never calls git or lists a directory.
 
 Exit status 0 for a valid outline and 1 for an invalid one (the object is still
 printed). An unreadable argument -- a missing flag, a file that is absent, not
@@ -82,6 +92,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from roadmap import _identity_reasons  # noqa: E402
+from sanitize import rm_sanitize  # noqa: E402
 
 KINDS = ("sym", "path", "cli", "http")
 HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
@@ -107,6 +118,87 @@ def _echo(token):
 
 def _error(code, idx, message):
     return {"code": code, "idx": idx, "message": message}
+
+
+def _project_of(entry):
+    """An entry's `project` as the repository it names: one trailing slash is
+    stripped, anything that is not a string is None."""
+    value = entry.get("project")
+    if not isinstance(value, str):
+        return None
+    return value[:-1] if value.endswith("/") else value
+
+
+def _named(value):
+    """A model-written value as it appears in a message: sanitized, then bounded."""
+    return _echo(rm_sanitize(value, _MAX_TOKEN_ECHO))
+
+
+def outline_repositories(outline, repositories):
+    """Judge every entry's `project` against the layout's child repositories.
+
+    Returns ({idx: repository}, [error]). `repositories` is the sorted list the
+    CLI found; the map holds only entries whose project is in it. A value is
+    echoed only after it matches story_merge's PROJECT_GRAMMAR.
+    """
+    from story_merge import PROJECT_GRAMMAR
+
+    found = list(repositories)
+    if not found:
+        return {}, [_error(
+            "no-repositories", None,
+            "the .aimi root is not a git repository and holds no child repository "
+            "(a first-level directory with a .git entry), so no entry's project can name one",
+        )]
+    names = ", ".join(_named(name) for name in found)
+    mapping = {}
+    errors = []
+    for entry in outline:
+        if not isinstance(entry, dict):
+            continue
+        idx = entry.get("idx")
+        if not isinstance(idx, str) or not _IDX.match(idx):
+            continue
+        project = _project_of(entry)
+        foundation = entry.get("foundationEntry") is True
+        where = ("foundation entry " if foundation else "entry ") + idx
+        if project is None or project == "":
+            errors.append(_error(
+                "bad-repository", idx,
+                where + " has no project; it must name one of the repositories " + names,
+            ))
+            continue
+        if project == ".":
+            errors.append(_error(
+                "bad-repository", idx,
+                where + " has project \".\", which is not allowed: the root is not a repository; it must name one of the repositories " + names,
+            ))
+            continue
+        if not re.search(PROJECT_GRAMMAR, project):
+            errors.append(_error(
+                "bad-repository", idx,
+                where + " has a project that is not a repository name; it must name one of the repositories " + names,
+            ))
+            continue
+        if project not in found:
+            errors.append(_error(
+                "bad-repository", idx,
+                where + " has project " + _named(project) + ", which is not one of the repositories " + names,
+            ))
+            continue
+        mapping[idx] = project
+        if foundation:
+            declared = entry.get("foundationProject")
+            if isinstance(declared, str) and declared.endswith("/"):
+                declared = declared[:-1]
+            if declared != project:
+                shown = _named(declared) if isinstance(declared, str) and re.search(PROJECT_GRAMMAR, declared) else "no valid repository"
+                errors.append(_error(
+                    "bad-repository", idx,
+                    where + " has project " + _named(project) + " but foundationProject " + shown
+                    + "; the two must name the same repository",
+                ))
+    return mapping, errors
 
 
 def parse_token(token, allow_ext):
@@ -205,8 +297,13 @@ def _cycle_path(unplaced, preds):
     return ring + [ring[0]]
 
 
-def validate_outline(outline):
-    """Judge a parsed outline array and return the report dict."""
+def validate_outline(outline, repositories=None):
+    """Judge a parsed outline array and return the report dict.
+
+    `repositories` is None for a git root (project keys are ignored and the
+    report has no `outline_repositories`); a list, possibly empty, for a
+    non-git root.
+    """
     errors = []
     idxs = []
     produced = {}   # key -> idx of its first producer
@@ -294,14 +391,22 @@ def validate_outline(outline):
             "entries depend on each other in a cycle: " + " -> ".join(path),
         ))
 
+    repository_map = None
+    if repositories is not None:
+        repository_map, repository_errors = outline_repositories(outline, repositories)
+        errors.extend(repository_errors)
+
     valid = not errors
-    return {
+    report = {
         "valid": valid,
         "errors": errors,
         "waves": waves if valid else [],
         "edges": edges,
         "counts": {i: counts[i] for i in sorted(counts)},
     }
+    if repository_map is not None:
+        report["outline_repositories"] = {i: repository_map[i] for i in sorted(repository_map)}
+    return report
 
 
 # --- Outline shift --------------------------------------------------------
@@ -396,6 +501,10 @@ def _summary_of(entry):
     return " ".join(value.split()) if isinstance(value, str) else value
 
 
+def _shown_project(project):
+    return "none" if project is None else _named(project)
+
+
 def plan_shift(staging_dir, old_entries, new_entries):
     """Decide the whole shift in memory. Writes nothing; raises OutlineRefusal.
 
@@ -474,6 +583,9 @@ def plan_shift(staging_dir, old_entries, new_entries):
             why.append("its own produces/consumes changed")
         if _summary_of(old_entries[old_idx]) != _summary_of(new_entries[new_idx]):
             why.append("its summary changed")
+        old_project, new_project = _project_of(old_entries[old_idx]), _project_of(new_entries[new_idx])
+        if old_project != new_project:
+            why.append("its repository changed from " + _shown_project(old_project) + " to " + _shown_project(new_project))
         for name in _contract(new_entries[new_idx], "consumes"):
             if name.startswith("ext:"):
                 continue
@@ -613,9 +725,17 @@ def _flag(args, name):
 
 
 def _load(args):
+    """Return (outline, repositories); repositories is None for a git root."""
     for arg in args:
-        if arg.startswith("--") and arg != "--outline":
+        if arg.startswith("--") and arg not in ("--outline", "--root-is-git", "--repositories"):
             raise OutlineRefusal("unknown flag: " + arg)
+    root_is_git = _flag(args, "--root-is-git") or "true"
+    if root_is_git not in ("true", "false"):
+        raise OutlineRefusal("--root-is-git must be true or false")
+    repositories = None
+    if root_is_git == "false":
+        listed = _flag(args, "--repositories")
+        repositories = sorted({name for name in listed.split(",") if name})
     path = _flag(args, "--outline")
     if not path:
         raise OutlineRefusal("--outline <path> is required")
@@ -628,7 +748,7 @@ def _load(args):
         raise OutlineRefusal("outline is not valid JSON: " + path + " (" + str(exc) + ")")
     if not isinstance(outline, list):
         raise OutlineRefusal("outline must be a JSON array of entries: " + path)
-    return outline
+    return outline, repositories
 
 
 def main(argv):
@@ -641,11 +761,11 @@ def main(argv):
         sys.stdout.write(json.dumps(report, ensure_ascii=False) + "\n")
         return 0
     try:
-        outline = _load(argv[1:])
+        outline, repositories = _load(argv[1:])
     except OutlineRefusal as refusal:
         sys.stderr.write("Error: validate-outline: " + str(refusal) + "\n")
         return 1
-    report = validate_outline(outline)
+    report = validate_outline(outline, repositories)
     sys.stdout.write(json.dumps(report, ensure_ascii=False) + "\n")
     return 0 if report["valid"] else 1
 
