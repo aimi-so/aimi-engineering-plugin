@@ -449,3 +449,60 @@ def test_outline_repository_reaches_expander_prompt_and_agent(corpus):
     assert "[If foundationRoots (Phase 1.9) has two or more entries]: project:" not in prompt
     agent = (commands_dir().parent / "agents" / "workflow" / "aimi-story-expander.md").read_text(encoding="utf-8")
     assert "never `.` in a non-git root" in agent
+
+
+# ---------------------------------------------------------------------------
+# Phase 3e: merge shape, stale files, and the flags that follow them
+# ---------------------------------------------------------------------------
+
+
+def _phase_3e(corpus):
+    return _ref(corpus, "plan/phase-3e-story-merge.md")
+
+
+def test_phase_3e_runs_merge_shape_before_story_merge(corpus):
+    text = _phase_3e(corpus)
+    gate = text.index("### Project Path Gate")
+    shape = text.index('MERGE_SHAPE_JSON=$($AIMI_CLI merge-shape --staging-dir "$RUN_DIR" --output "$TASKS_PATH")')
+    merge = text.index("MERGE_RETURN=$($AIMI_CLI story-merge")
+    assert gate < shape < merge
+    assert text.count("merge-shape --staging-dir") == 1
+    assert "`{rootIsGit, projects[], split, collapse, stale[{path, stories, completed}]}`" in text
+    assert "never re-derive" in text
+
+
+def test_phase_3e_flags_follow_merge_shape_in_a_non_git_root(corpus):
+    text = _phase_3e(corpus)
+    call = text[text.index("MERGE_RETURN=$($AIMI_CLI story-merge"):]
+    call = call[: call.index("MERGE_EXIT=$?")]
+    split = next(l for l in call.splitlines() if "[--split full-stack" in l)
+    aware = next(l for l in call.splitlines() if "[--phase-aware" in l)
+    feature = next(l for l in call.splitlines() if "[--feature" in l)
+    phase = next(l for l in call.splitlines() if "[--phase " in l)
+    assert "collapse is false" in split and "collapse is false" in aware
+    assert "no --split above" in feature and "no --split above" in phase
+    rules = text[text.index("**Flag rules:**"):text.index("### Return Contract")]
+    one_line = next(l for l in rules.splitlines() if l.startswith("- **A full-stack call can return `{merged, stories}`"))
+    assert "pass neither `--split` nor `--phase-aware`" in one_line
+    assert "`--feature` and `--phase`" in one_line and "git root never collapses" in one_line
+    table = text[text.index("### Return Contract"):]
+    row = next(l for l in table.splitlines() if l.startswith("| Legacy"))
+    assert "full-stack with `collapse` true" in row and "`{merged, stories}`" in row
+
+
+def test_phase_3e_asks_before_archiving_stale_files(corpus):
+    text = _phase_3e(corpus)
+    shape = text[text.index("### Merge Shape and Earlier Files"):text.index("### story-merge Call")]
+    agent = next(l for l in shape.splitlines() if l.startswith("- **Agent mode**"))
+    assert "skip AskUserQuestion" in agent and "**STOP**" in agent
+    assert "Nothing moves" in agent and "`RUN_DIR` stays" in agent
+    assert "`completed` of `stories` stories" in shape
+    block = shape[shape.index("```choice"):]
+    block = block[: block.index("```", 3)]
+    assert block.count("(Recommended)") == 1
+    for term in ("split", "story-merge", "outline", "staging", "gate", "foundation"):
+        assert not re.search(r"\b%s\b" % term, block, re.IGNORECASE), term
+    assert shape.index("```choice") < shape.index("archive-stale-tasks")
+    assert "never deletes" in shape
+    stop = shape[shape.index("On **Stop here**"):]
+    assert "before `story-merge`" in stop and "keep `RUN_DIR`" in stop

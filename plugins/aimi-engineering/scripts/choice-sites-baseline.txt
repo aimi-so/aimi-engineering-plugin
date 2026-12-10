@@ -50,6 +50,7 @@ references/plan/phase-0-scope-context-classification.md	mention	1	# skip stateme
 references/plan/phase-1-8-open-questions-and-scope-gates.md	runtime	3	# open questions and verifier conflicts relayed at run time from research and verifier output
 references/plan/phase-1-8-open-questions-and-scope-gates.md	mention	2	# agent-mode fallbacks that skip the question
 references/plan/phase-3c-outline-gate.md	mention	2	# skip statement for agent mode and the preamble lines placed before the picker
+references/plan/phase-3e-story-merge.md	mention	1	# agent-mode skip statement; the question itself sits in a choice block
 references/execute/step-0-9-split-detection.md	runtime	1	# phase picker whose options are the claimable phases found at run time
 references/execute/phase-completion-next-phase.md	mention	1	# agent-mode note that skips the question
 references/execute/step-4-usage-validation.md	mention	1	# cross-reference to the picker and agent-mode rules in interactivity.md
