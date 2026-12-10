@@ -343,6 +343,28 @@ def test_research_oq_check_is_approved(line):
     assert run_hook(line), f"the read-only doubt check was not auto-approved:\n  {line}"
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "$AIMI_CLI merge-shape --staging-dir .aimi/stg --output .aimi/tasks/f-tasks.json",
+        "${AIMI_CLI} merge-shape --staging-dir .aimi/stg --output .aimi/tasks/f-tasks.json",
+    ],
+)
+def test_merge_shape_is_approved(line):
+    assert run_hook(line), f"the read-only shape report was not auto-approved:\n  {line}"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "$AIMI_CLI archive-stale-tasks --staging-dir .aimi/stg --output .aimi/tasks/f-tasks.json",
+        "$AIMI_CLI archive-stale-tasks --staging-dir .aimi/stg --output .aimi/tasks/f-tasks.json --path .aimi/tasks/f-backend-tasks.json",
+    ],
+)
+def test_archive_stale_tasks_is_not_approved(line):
+    assert not run_hook(line), f"archive-stale-tasks moves files and must keep prompting:\n  {line}"
+
+
 def test_patch_metadata_is_a_writer_and_keeps_prompting():
     assert not run_hook("$AIMI_CLI patch-metadata --tasks-file t.json --from p.json")
 

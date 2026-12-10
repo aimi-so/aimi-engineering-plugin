@@ -114,7 +114,7 @@ find_aimi_root() {
 # Only the values of the flags in _PATH_ARG_FLAGS are candidates, plus the
 # bare positional arguments of the verbs in _PATH_ARG_POSITIONAL_VERBS (never
 # the value of a flag); a story id, a reason or a branch name is never touched.
-_PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve --workdir --env-file "
+_PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve --workdir --env-file --path "
 _PATH_ARG_POSITIONAL_VERBS=" archive-task research-lookup research-oq-check extract-sections extract-prototype-sections index-prototype-anchors measure-command-file inspect-prototype-kit import-prototype-kit "
 _rebase_invocation_relative_args() {
   local verb="$1"; shift
@@ -16213,8 +16213,119 @@ cmd_validate_staging() {
   if [ -n "$outline_path" ]; then
     vs_args+=(--outline "$outline_path")
   fi
+  # The root's git-ness, always sent and from the same helper cmd_merge_shape
+  # and cmd_story_merge use: a "." project is a repository only in a git root.
+  if _root_is_git; then
+    vs_args+=(--root-is-git true)
+  else
+    vs_args+=(--root-is-git false)
+  fi
   python3 "$(_aimi_script_py story_merge.py)" "${vs_args[@]}"
 }
+
+# ============================================================================
+# merge-shape / archive-stale-tasks: what the merge will write, and what an
+# earlier plan left beside it
+# Usage: aimi-cli.sh merge-shape --staging-dir <dir> --output <path>
+#        aimi-cli.sh archive-stale-tasks --staging-dir <dir> --output <path> [--path <file>]...
+# ============================================================================
+#
+# Modelled on cmd_validate_staging: no tasks file and so no lock, the flags and
+# the path confinement in bash before python3 starts, check_python3 refusing
+# rather than degrading (an empty stale list without the interpreter would read
+# as "nothing shadows the new plan"), and one crossing into story_merge.py. Both
+# verbs take the root's git-ness from _root_is_git and send it as
+# --root-is-git true|false; neither runs a git command of its own. merge-shape
+# writes nothing. archive-stale-tasks moves, never deletes, and re-derives the
+# stale list through the same lister merge-shape reports from.
+_merge_shape_verb() {
+  local verb="$1"; shift
+  local usage
+  if [ "$verb" = merge-shape ]; then
+    usage="usage: aimi-cli.sh merge-shape --staging-dir <dir> --output <path>"
+  else
+    usage="usage: aimi-cli.sh archive-stale-tasks --staging-dir <dir> --output <path> [--path <file>]..."
+  fi
+  local staging_dir="" output_path=""
+  local -a only_paths=()
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --staging-dir|--output)
+        if [ $# -lt 2 ]; then
+          echo "Error: $verb: $1 needs a value ($usage)" >&2
+          exit 1
+        fi
+        case "$1" in
+          --staging-dir) staging_dir="$2" ;;
+          --output) output_path="$2" ;;
+        esac
+        shift 2
+        ;;
+      --path)
+        if [ "$verb" != archive-stale-tasks ]; then
+          echo "Error: $verb: unknown flag: $1 ($usage)" >&2
+          exit 1
+        fi
+        if [ $# -lt 2 ]; then
+          echo "Error: $verb: $1 needs a value ($usage)" >&2
+          exit 1
+        fi
+        only_paths+=("$2")
+        shift 2
+        ;;
+      *)
+        echo "Error: $verb: unknown flag: $1 ($usage)" >&2
+        exit 1
+        ;;
+    esac
+  done
+
+  if [ -z "$staging_dir" ] || [ -z "$output_path" ]; then
+    echo "Error: $verb: --staging-dir <dir> and --output <path> are required ($usage)" >&2
+    exit 1
+  fi
+
+  validate_path_in_project "$staging_dir"
+  # The output may not exist yet: confine the path itself when it does, its
+  # parent otherwise, as cmd_story_merge does.
+  local output_parent
+  output_parent=$(dirname "$output_path")
+  if [ -e "$output_path" ]; then
+    validate_path_in_project "$output_path"
+  elif [ -e "$output_parent" ]; then
+    validate_path_in_project "$output_parent"
+  fi
+  local _p
+  for _p in "${only_paths[@]+"${only_paths[@]}"}"; do
+    validate_path_in_project "$_p"
+  done
+
+  if [ ! -d "$staging_dir" ]; then
+    echo "Error: $verb: staging directory does not exist: $staging_dir" >&2
+    exit 1
+  fi
+
+  check_python3
+  local ms_args=(--staging-dir "$staging_dir" --output "$output_path")
+  if _root_is_git; then
+    ms_args+=(--root-is-git true)
+  else
+    ms_args+=(--root-is-git false)
+  fi
+  if [ "$verb" = merge-shape ]; then
+    python3 "$(_aimi_script_py story_merge.py)" --merge-shape "${ms_args[@]}"
+  else
+    ms_args+=(--archive-dir "$AIMI_DIR/archive")
+    for _p in "${only_paths[@]+"${only_paths[@]}"}"; do
+      ms_args+=(--path "$_p")
+    done
+    python3 "$(_aimi_script_py story_merge.py)" --archive-stale-tasks "${ms_args[@]}"
+  fi
+}
+
+cmd_merge_shape() { _merge_shape_verb merge-shape "$@"; }
+cmd_archive_stale_tasks() { _merge_shape_verb archive-stale-tasks "$@"; }
 
 # ============================================================================
 # staging-contention: the staged-story pairs the wave check would refuse
@@ -19025,6 +19136,24 @@ COMMANDS:
                               null one, is a finding naming implementation.symbols; {} is
                               allowed when no file has a nameable symbol. Always on.
                               A staged file that is not valid JSON is skipped.
+    merge-shape --staging-dir <dir> --output <path>
+                              Read-only report of what story-merge --split full-stack would
+                              write for the staged stories. Prints {rootIsGit, projects[],
+                              split, collapse, stale[{path, stories, completed}]}: projects
+                              are the distinct tagged project keys ("." is no repository in
+                              a root that is not a git repository), split says the merge
+                              would write more than one file, collapse that a non-git root
+                              naming one repository gets a single file, and stale lists the
+                              earlier plan's files beside --output (B-frontend-, B-backend-
+                              and B-<slug>-tasks.json carrying metadata.splitGroup, plus
+                              B-tasks.json when split) with their story counts (null when
+                              unreadable). Writes nothing.
+    archive-stale-tasks --staging-dir <dir> --output <path> [--path <file>]...
+                              Move merge-shape's stale files, and each .lock beside one,
+                              into .aimi/archive/ under a name no archive entry holds.
+                              Prints {archived:[{from,to}]}; never deletes. Each --path
+                              restricts the move to that file; a path merge-shape would
+                              not list is refused by name and nothing is moved.
     staging-contention --staging-dir <dir>
                               List the staged stories the wave check would refuse to run
                               together. Prints one line {"pairs":[{"wave","path","symbol",
@@ -21038,6 +21167,8 @@ main() {
     apply-audit-patches) shift; cmd_apply_audit_patches "$@" ;;
     validate-outline) shift; cmd_validate_outline "$@" ;;
     validate-staging) shift; cmd_validate_staging "$@" ;;
+    merge-shape) shift; cmd_merge_shape "$@" ;;
+    archive-stale-tasks) shift; cmd_archive_stale_tasks "$@" ;;
     staging-contention) shift; cmd_staging_contention "$@" ;;
     bookkeeping-declared) shift; cmd_bookkeeping_declared "$@" ;;
     verify-stage-declared) shift; cmd_verify_stage_declared "$@" ;;
