@@ -410,3 +410,42 @@ def test_prototype_handoff_expander_template_has_block_paths_and_data_tag(corpus
 
 def test_prototype_handoff_context_files_names_the_inline_block(corpus):
     assert "prototypeHandoffSectionBlock" in _ref(corpus, "plan/phase-3d-context-files.md")
+
+
+def test_outline_repository_prose_in_phase_3b(corpus):
+    text = _ref(corpus, "plan/phase-3a-3b-setup-and-outline.md")
+    assert "not a git repository, every entry carries a `project` key" in text
+    assert "one repository per entry" in text and "equal to its `foundationProject`" in text
+    check = text[text.index("### Phase 3b Outline Contract Check"):]
+    for token in ("outline_repositories", "bad-repository", "no-repositories"):
+        assert token in check
+    assert "git root has neither" in check
+
+
+def test_outline_repository_notice_and_choice_in_phase_3c(corpus):
+    text = _ref(corpus, "plan/phase-3c-outline-gate.md")
+    assert "[plan] one repository takes part (non-interactive): <repository>" in text
+    assert text.count("[plan] one repository takes part") == 1
+    assert "also append ` (<repository>)` from `outline_repositories`" in text
+    block = text[text.index("Only one repository takes part in this plan"):]
+    block = block[: block.index("```")]
+    assert "(Recommended)" in block and block.count("(Recommended)") == 1
+    assert "outline:edit:repository" in text
+    for rule in ("- **Rename `<idx>`**", "- **Add**"):
+        line = next(l for l in text.splitlines() if l.startswith(rule))
+        assert "its repository (`project`" in line
+    # the picker keeps its five options
+    picker = text[text.index("```choice edit"):]
+    picker = picker[: picker.index("```", 3)]
+    assert sum(1 for l in picker.splitlines() if " — " in l) == 5
+
+
+def test_outline_repository_reaches_expander_prompt_and_agent(corpus):
+    prep = _ref(corpus, "plan/phase-3d-prep-blocks.md")
+    assert "never `.` in a non-git root" in prep and "`outline_repositories`" in prep
+    assert "**Every other entry, in a git root**" in prep
+    prompt = _ref(corpus, "plan/phase-3d-expander-prompt.md")
+    assert "[If the .aimi root is not a git repository]: project:" in prompt
+    assert "[If foundationRoots (Phase 1.9) has two or more entries]: project:" not in prompt
+    agent = (commands_dir().parent / "agents" / "workflow" / "aimi-story-expander.md").read_text(encoding="utf-8")
+    assert "never `.` in a non-git root" in agent
