@@ -18,6 +18,10 @@ When `INTERACTIVE_MODE` is `agent` or `--non-interactive` was passed:
   [warn] ... and N more entries with potential outline gaps.
   ```
   (emit only the lines present in `outlineWarnings` — the examples above show the possible formats)
+- When the `.aimi` root is not a git repository and `outline_repositories` names exactly one repository, emit this line **before** the wave summary:
+  ```
+  [plan] one repository takes part (non-interactive): <repository>
+  ```
 - Emit the wave summary line **before** the auto-approve line (`W` is the number of `outlineWaves`; entries of one wave are space-separated, waves are separated by ` | `; no contracts at all reads as one wave):
   ```
   [plan] outline waves (W): 01 02 | 03 | 04
@@ -40,13 +44,25 @@ Outline (N stories):
 …
 ```
 
-Append `[produces P, consumes C]` to each line from `outlineCounts`, then one wave line below the list (same format as above, `W` is the number of `outlineWaves`):
+Append `[produces P, consumes C]` to each line from `outlineCounts`; when the `.aimi` root is not a git repository, also append ` (<repository>)` from `outline_repositories`, sanitized as in Phase 3d. Then one wave line below the list (same format as above, `W` is the number of `outlineWaves`):
 
 ```
 Waves (W): 01 02 | 03 | 04
 ```
 
 When `outlineContractErrors` is non-empty (see the Phase 3b Outline Contract Check), show each as `[error] <code>: <message>` before the picker. **Approve is refused while any stands**: re-present the gate with the errors, and the wave line is omitted because there are no waves.
+
+When the `.aimi` root is not a git repository and `outline_repositories` names exactly one repository, ask once before the picker:
+
+```choice
+What changes for you: every story lands in <repository>; the other repositories of this folder get no changes.
+Only one repository takes part in this plan: <repository>. Continue with a one-repository plan, or change the list first?
+Options:
+Continue (Recommended) — Write every story for <repository> only. If wrong, a repository you meant is left out; a later plan covers it.
+Change the list — Give a story another repository. If wrong, you spend one more step.
+```
+
+Record `{"anchor": "outline:edit:repository", "source": "outline", "text": "Only one repository takes part: <repository>", "resolution": "continue" or "change the list"}` in `oqDecisions[]`; the picker follows, with no new option.
 
 When the outline contains more than 15 entries, prepend a warning line:
 ```
@@ -101,7 +117,7 @@ No `oqDecisions[]` entry is recorded for a rejected edit. **Rename** of a protec
 **For each edit operation:**
 
 - **Approve**: exit the loop, proceed to Phase 3d.
-- **Rename `<idx>`**: ask for the new title and summary, and for the entry's `produces` and `consumes` (offer the current ones as the default); update `outline.json` entry at `idx`. Record in `oqDecisions[]`:
+- **Rename `<idx>`**: ask for the new title and summary, and for the entry's `produces` and `consumes` (offer the current ones as the default) and, in a non-git root, its repository (`project`, default the current one); update `outline.json` entry at `idx`. Record in `oqDecisions[]`:
   ```json
   {
     "anchor": "outline:edit:<idx>",
@@ -111,7 +127,7 @@ No `oqDecisions[]` entry is recorded for a rejected edit. **Rename** of a protec
   }
   ```
   Increment `outlineEditCount`. Rewrite `outline.json`. Re-run the contract check. Re-present the gate.
-- **Add**: ask for position (after which `idx`), the new title/summary and the entry's `produces` and `consumes`; insert the entry, renumber all subsequent `idx` values. Record in `oqDecisions[]`:
+- **Add**: ask for position (after which `idx`), the new title/summary, the entry's `produces` and `consumes` and, in a non-git root, its repository (`project`); insert the entry, renumber all subsequent `idx` values. Record in `oqDecisions[]`:
   ```json
   {
     "anchor": "outline:edit:<new-idx>",
