@@ -26,6 +26,7 @@ MODULE = os.path.join(SCRIPTS, "outline_contract.py")
 ALL_CODES = {
     "bad-idx", "duplicate-idx", "bad-contract", "bad-token", "duplicate-produces",
     "unproduced-consume", "self-consume", "external-also-produced", "cycle",
+    "bad-repository", "no-repositories",
 }
 
 
@@ -231,7 +232,119 @@ def test_every_documented_code_is_reachable():
         [entry("01", produces=["sym:a"], consumes=["sym:b"]), entry("02", produces=["sym:b"], consumes=["sym:a"])],
     ):
         seen.update(codes(OC.validate_outline(outline)))
+    for outline, repositories in (
+        ([entry("01", project="web"), entry("02")], ["api", "web"]),
+        ([entry("01", project="web")], []),
+    ):
+        seen.update(codes(OC.validate_outline(outline, repositories)))
     assert seen == ALL_CODES
+
+
+# --- repository awareness ------------------------------------------------------
+
+
+def test_outline_repositories_non_git_root():
+    outline = [entry("01", project="web"), entry("02", project="api/")]
+    report = OC.validate_outline(outline, ["api", "web"])
+    assert report["valid"] is True
+    assert report["outline_repositories"] == {"01": "web", "02": "api"}
+
+
+def test_outline_repositories_rejects_missing_unknown_and_dot():
+    outline = [entry("01"), entry("02", project="ghost"), entry("03", project="."), entry("04", project="./"),
+               entry("05", project=7), entry("06", project="a b")]
+    report = OC.validate_outline(outline, ["api", "web"])
+    assert report["valid"] is False
+    assert [(e["code"], e["idx"]) for e in report["errors"]] == [("bad-repository", i) for i in ("01", "02", "03", "04", "05", "06")]
+    assert report["outline_repositories"] == {}
+    by_idx = {e["idx"]: e["message"] for e in report["errors"]}
+    assert '"api", "web"' in by_idx["01"] and "no project" in by_idx["01"]
+    assert '"ghost"' in by_idx["02"] and '"api", "web"' in by_idx["02"]
+    assert "not allowed" in by_idx["03"]
+    # a value outside the project grammar is never echoed
+    assert "a b" not in by_idx["06"]
+
+
+def test_outline_repositories_no_child_repository():
+    report = OC.validate_outline([entry("01", project="web")], [])
+    assert codes(report) == ["no-repositories"]
+    assert report["outline_repositories"] == {}
+
+
+def test_outline_repositories_foundation_project_must_equal_project():
+    ok = entry("01", project="web", foundationEntry=True, foundationProject="web")
+    assert OC.validate_outline([ok], ["api", "web"])["valid"] is True
+    for foundation_project in ("api", None, "."):
+        bad = entry("01", project="web", foundationEntry=True, foundationProject=foundation_project)
+        report = OC.validate_outline([bad], ["api", "web"])
+        assert codes(report) == ["bad-repository"]
+        assert "foundationProject" in report["errors"][0]["message"]
+    missing = entry("01", foundationEntry=True, foundationMode="brownfield", foundationProject="web")
+    assert codes(OC.validate_outline([missing], ["web"])) == ["bad-repository"]
+    missing = dict(missing, foundationMode="greenfield")
+    assert codes(OC.validate_outline([missing], ["web"])) == ["bad-repository"]
+
+
+def test_outline_repositories_git_root_is_unchanged():
+    outline = [entry("01", project="ghost"), entry("02", project="."), entry("03")]
+    report = OC.validate_outline(outline)
+    assert report["valid"] is True
+    assert "outline_repositories" not in report
+    assert report == OC.validate_outline(outline, None)
+
+
+def test_outline_repositories_flags_on_the_module(tmp_path):
+    path = write(tmp_path, [entry("01", project="web"), entry("02", project="nope")])
+    git = run_module(["--outline", path, "--root-is-git", "true"])
+    assert git.returncode == 0 and "outline_repositories" not in json.loads(git.stdout)
+    non_git = run_module(["--outline", path, "--root-is-git", "false", "--repositories", "api,web"])
+    report = json.loads(non_git.stdout)
+    assert non_git.returncode == 1 and codes(report) == ["bad-repository"]
+    assert report["outline_repositories"] == {"01": "web"}
+    empty = run_module(["--outline", path, "--root-is-git", "false", "--repositories", ""])
+    assert codes(json.loads(empty.stdout)) == ["no-repositories"]
+    bad = run_module(["--outline", path, "--root-is-git", "maybe"])
+    assert bad.returncode == 1 and bad.stdout == "" and "--root-is-git" in bad.stderr
+
+
+def _layout(tmp_path, git_root):
+    root = tmp_path / "layout"
+    for name in ("web", "api", ".hidden", "vendor", "node_modules", "plain", ".worktrees"):
+        (root / name).mkdir(parents=True)
+        if name not in ("plain",):
+            subprocess.run(["git", "init", "-q", str(root / name)], check=True)
+    (root / ".aimi").mkdir()
+    if git_root:
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+    return root
+
+
+def test_outline_repositories_cli_discovers_child_repositories(tmp_path):
+    root = _layout(tmp_path, git_root=False)
+    outline = root / ".aimi" / "outline.json"
+    outline.write_text(json.dumps([entry("01", project="web"), entry("02", project="plain")]), encoding="utf-8")
+    ran = subprocess.run([CLI, "validate-outline", "--outline", str(outline)], capture_output=True, text=True, cwd=str(root))
+    report = json.loads(ran.stdout)
+    assert ran.returncode == 1 and codes(report) == ["bad-repository"]
+    assert '"api", "web"' in report["errors"][0]["message"]
+    assert report["outline_repositories"] == {"01": "web"}
+
+
+def test_outline_repositories_cli_git_root_ignores_project(tmp_path):
+    root = _layout(tmp_path, git_root=True)
+    outline = root / ".aimi" / "outline.json"
+    outline.write_text(json.dumps([entry("01", project="ghost")]), encoding="utf-8")
+    ran = subprocess.run([CLI, "validate-outline", "--outline", str(outline)], capture_output=True, text=True, cwd=str(root))
+    assert ran.returncode == 0 and "outline_repositories" not in json.loads(ran.stdout)
+
+
+def test_outline_repositories_cli_non_git_root_without_repositories(tmp_path):
+    root = tmp_path / "bare"
+    (root / ".aimi").mkdir(parents=True)
+    outline = root / ".aimi" / "outline.json"
+    outline.write_text(json.dumps([entry("01", project="web")]), encoding="utf-8")
+    ran = subprocess.run([CLI, "validate-outline", "--outline", str(outline)], capture_output=True, text=True, cwd=str(root))
+    assert ran.returncode == 1 and codes(json.loads(ran.stdout)) == ["no-repositories"]
 
 
 # --- entry point -------------------------------------------------------------
@@ -615,6 +728,31 @@ def test_outline_shift_foundation_defaults_spelled_out_are_not_an_edit(tmp_path)
     stage(run, "01", "alpha")
     old = [oe("01", "Alpha")]
     new = [dict(old[0], foundationEntry=False, foundationMode="greenfield", foundationProject=None)]
+    report = report_of(shift(tmp_path, old, new, run)[0])
+    assert report["reexpand"] == [] and report["auditInvalidated"] is False
+
+
+def test_outline_shift_reexpands_a_kept_story_whose_repository_changed(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    stage(run, "01", "alpha")
+    audit = run / "audit-result.json"
+    audit.write_text("{}", encoding="utf-8")
+    old = [dict(oe("01", "Alpha"), project="web")]
+    new = [dict(old[0], project="api")]
+    report = report_of(shift(tmp_path, old, new, run)[0])
+    assert [r["idx"] for r in report["reexpand"]] == ["01"]
+    assert "repository changed" in report["reexpand"][0]["reason"]
+    assert '"web"' in report["reexpand"][0]["reason"] and '"api"' in report["reexpand"][0]["reason"]
+    assert report["auditInvalidated"] is True and not audit.exists()
+
+
+def test_outline_shift_a_trailing_slash_on_project_is_not_an_edit(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    stage(run, "01", "alpha")
+    old = [dict(oe("01", "Alpha"), project="web")]
+    new = [dict(old[0], project="web/")]
     report = report_of(shift(tmp_path, old, new, run)[0])
     assert report["reexpand"] == [] and report["auditInvalidated"] is False
 

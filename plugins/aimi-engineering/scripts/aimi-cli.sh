@@ -16369,6 +16369,27 @@ _prototype_kit_verb() {
 cmd_inspect_prototype_kit() { _prototype_kit_verb inspect-prototype-kit inspect "$@"; }
 cmd_import_prototype_kit() { _prototype_kit_verb import-prototype-kit import "$@"; }
 
+# Whether the .aimi root (the current directory once find_aimi_root has run) is
+# a git repository: the predicate cmd_split_detect uses for aimi_root_is_git.
+_root_is_git() {
+  git -C "$PWD" rev-parse --git-dir >/dev/null 2>&1
+}
+
+# The child repositories of a non-git .aimi root, one name per line, sorted:
+# first-level directories holding a .git entry, skipping .worktrees,
+# node_modules, .aimi, vendor and dot-names (the Auto-Scan of
+# phase-1-local-research.md).
+_child_repositories() {
+  local dir name
+  for dir in "$PWD"/*/; do
+    [ -d "$dir" ] || continue
+    dir="${dir%/}"
+    name="${dir##*/}"
+    case "$name" in .*|.worktrees|node_modules|.aimi|vendor) continue ;; esac
+    [ -e "$dir/.git" ] && printf '%s\n' "$name"
+  done | LC_ALL=C sort
+}
+
 # ============================================================================
 # validate-outline: check an outline's produces/consumes contract, derive waves
 # Usage: aimi-cli.sh validate-outline --outline <path>
@@ -16409,7 +16430,16 @@ cmd_validate_outline() {
   validate_path_in_project "$outline_path"
 
   check_python3
-  python3 "$(_aimi_script_py outline_contract.py)" --outline "$outline_path"
+  # Bash computes the facts, outline_contract.py judges them: git-ness of the
+  # .aimi root and, for a non-git root, the child repositories. A git root keeps
+  # today's call shape plus the explicit flag, so its report is unchanged.
+  if _root_is_git; then
+    python3 "$(_aimi_script_py outline_contract.py)" --outline "$outline_path" --root-is-git true
+  else
+    local repos
+    repos="$(_child_repositories | paste -sd, -)"
+    python3 "$(_aimi_script_py outline_contract.py)" --outline "$outline_path" --root-is-git false --repositories "$repos"
+  fi
 }
 
 # ============================================================================
