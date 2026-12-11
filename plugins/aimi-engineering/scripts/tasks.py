@@ -3896,6 +3896,46 @@ def validate_tasks(docs, tasks_file, project_root, fields, warn):
                     + ": " + finding
                 )
 
+    # R31 -- verification.prototypeView, the one prototype screen a visual story
+    # names as {path, anchor}. Appended AFTER R30 for R17's reason: a rule below
+    # the last one can only add lines after everything already recorded, so a
+    # tasks file without the key validates byte for byte as before. A present
+    # key is an ERROR, R30's reasoning held: it is a record a later phase reads
+    # as the screen to render and compare, so a malformed or unresolvable one is
+    # a record its reader cannot use. A visual story that names NO screen in a
+    # plan that carries prototypes is only a WARNING, so a tasks file written
+    # before the key existed still validates with exit 0; the refusal at plan
+    # time belongs to validate-staging. prototype_view is imported only when a
+    # story carries the key, so a file with neither the key nor a prototype
+    # never loads it. The finding text is prototype_view_findings', stated
+    # nowhere else, and its paths are confined through confined_spec_path.
+    prototype_paths = (
+        doc0_metadata.get("prototypePaths") if isinstance(doc0_metadata, dict) else None
+    )
+    for doc in docs:
+        for story in _stories(doc):
+            verification = story.get("verification") if isinstance(story, dict) else None
+            if not isinstance(verification, dict):
+                continue
+            story_id = jq_tostring(jq_index(story, "id", ".userStories[]"))
+            if "prototypeView" in verification:
+                from prototype_view import prototype_view_findings
+
+                for finding in prototype_view_findings(story, prototype_paths, project_root):
+                    errors.append(tasks_file + ": " + story_id + ": " + finding)
+            elif (
+                verification.get("strategy") == "visual"
+                and isinstance(prototype_paths, list)
+                and prototype_paths
+            ):
+                warn(
+                    tasks_file + ": " + story_id
+                    + ": verification.prototypeView is not set on a visual story of a plan"
+                    " that carries prototypes — name the screen it is built from as"
+                    ' {"path": <entry of metadata.prototypePaths>, "anchor": <line'
+                    " index-prototype-anchors prints>}"
+                )
+
     return errors
 
 
