@@ -17,6 +17,16 @@ STAGING_REPORT=$($AIMI_CLI validate-staging --staging-dir "$RUN_DIR" --outline "
 printf '%s' "$STAGING_REPORT" | jq -r --arg idx "<idx>" '.[$idx] // [] | .[]'
 ```
 
+   When `resolvedPrototypeHtmlPaths` (the `.html` subset of `resolvedPrototypePaths`) is non-empty, add one `--prototype-path` per entry of it to that call, and omit the flag when it is empty:
+
+```bash
+AIMI_CLI=$(cat "${AIMI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/aimi}/cli-path" 2>/dev/null || cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/aimi-engineering-cli-path" 2>/dev/null)
+: "${AIMI_CLI:?AIMI_CLI is empty — re-resolve via cat ~/.config/aimi/cli-path in this Bash call}"
+STAGING_REPORT=$($AIMI_CLI validate-staging --staging-dir "$RUN_DIR" --outline "$RUN_DIR/outline.json" --prototype-path "<html path 1>" --prototype-path "<html path 2>") || true
+```
+
+   With the flag, a `visual` story that names no `verification.prototypeView` is a finding while some given prototype has an anchor to name, and a `prototypeView` that is malformed or does not resolve against those paths is reported as well. Without it the report is unchanged.
+
    A line printed for the idx just expanded is a validation failure. It feeds the retry loop in step 4 with that finding as the error string, sanitized as below. Findings reported for any other idx belong to that expansion and are ignored here. A failed run of the verb itself (no report, non-zero exit with nothing on stdout) is a failure of the check and not a pass: surface it rather than treating the story as clean.
 3. **If validation passes** (steps 2 and 2b both clean): mark this expansion as successful, then stamp the story file. The stamp is the file `<RUN_DIR>/<idx>-<slug>.json.validated` holding the sha256 hex of the validated story file. Write it only now, with Bash, never before steps 2 and 2b are both clean: a `verification.url` finding from `validate-staging` is a retryable defect, so it must reach the expander while the file is still unstamped. Once the stamp exists the guard hook denies every further Write or Edit of that story file, and the expander can never write the stamp itself. The stamp name never ends in `.json`, so `story-merge` and `apply-audit-patches` do not read it as a story, and `outline-shift` moves or deletes it together with its story file.
 

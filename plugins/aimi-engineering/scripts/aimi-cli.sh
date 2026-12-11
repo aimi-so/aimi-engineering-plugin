@@ -16159,7 +16159,7 @@ cmd_apply_audit_patches() {
 
 # ============================================================================
 # validate-staging: report staged stories that cannot be merged as written
-# Usage: aimi-cli.sh validate-staging --staging-dir <dir> [--outline <path>]
+# Usage: aimi-cli.sh validate-staging --staging-dir <dir> [--outline <path>] [--prototype-path <path>]...
 # ============================================================================
 #
 # Modelled on cmd_apply_audit_patches: no tasks file and so no lock. Bash keeps
@@ -16170,12 +16170,13 @@ cmd_apply_audit_patches() {
 # clean report. Every rule is story_merge.py's, in the same helper the story-merge
 # refusal uses, behind one crossing.
 cmd_validate_staging() {
-  local usage="usage: aimi-cli.sh validate-staging --staging-dir <dir> [--outline <path>]"
+  local usage="usage: aimi-cli.sh validate-staging --staging-dir <dir> [--outline <path>] [--prototype-path <path>]..."
   local staging_dir="" outline_path=""
+  local -a prototype_paths=()
 
   while [ $# -gt 0 ]; do
     case "$1" in
-      --staging-dir|--outline)
+      --staging-dir|--outline|--prototype-path)
         if [ $# -lt 2 ]; then
           echo "Error: validate-staging: $1 needs a value ($usage)" >&2
           exit 1
@@ -16183,6 +16184,7 @@ cmd_validate_staging() {
         case "$1" in
           --staging-dir) staging_dir="$2" ;;
           --outline) outline_path="$2" ;;
+          --prototype-path) prototype_paths+=("$2") ;;
         esac
         shift 2
         ;;
@@ -16202,6 +16204,13 @@ cmd_validate_staging() {
   if [ -n "$outline_path" ]; then
     validate_path_in_project "$outline_path"
   fi
+  # Each --prototype-path is confined here, like --staging-dir, before python3
+  # starts. The values stay as given (root-relative): prototype_view compares
+  # them with the path a story's prototypeView names.
+  local proto
+  for proto in ${prototype_paths[@]+"${prototype_paths[@]}"}; do
+    validate_path_in_project "$proto"
+  done
 
   if [ ! -d "$staging_dir" ]; then
     echo "Error: validate-staging: staging directory does not exist: $staging_dir" >&2
@@ -16213,6 +16222,9 @@ cmd_validate_staging() {
   if [ -n "$outline_path" ]; then
     vs_args+=(--outline "$outline_path")
   fi
+  for proto in ${prototype_paths[@]+"${prototype_paths[@]}"}; do
+    vs_args+=(--prototype-path "$proto")
+  done
   # The root's git-ness, always sent and from the same helper cmd_merge_shape
   # and cmd_story_merge use: a "." project is a repository only in a git root.
   if _root_is_git; then
@@ -19121,7 +19133,7 @@ COMMANDS:
                               idx in reexpand and expand need an expander. A change deletes
                               <dir>/audit-result.json. Refuses (exit 1, nothing changed) a
                               staged file matching no --old entry or two sharing an idx.
-    validate-staging --staging-dir <dir> [--outline <path>]
+    validate-staging --staging-dir <dir> [--outline <path>] [--prototype-path <path>]...
                               Check the staged NN-*.json story files before they are merged.
                               Prints {} and exits 0 when clean; otherwise prints an object
                               keyed by staged idx whose values list that story's findings and
@@ -19135,6 +19147,11 @@ COMMANDS:
                               A staged story whose implementation has no symbols key, or a
                               null one, is a finding naming implementation.symbols; {} is
                               allowed when no file has a nameable symbol. Always on.
+                              With --prototype-path (repeatable, confined to the project),
+                              a staged story carrying verification.prototypeView is checked
+                              against those paths, and a visual story with none is a finding
+                              when some given file has an anchor index-prototype-anchors
+                              lists. Without the flag nothing about prototypes is reported.
                               A staged file that is not valid JSON is skipped.
     merge-shape --staging-dir <dir> --output <path>
                               Read-only report of what story-merge --split full-stack would

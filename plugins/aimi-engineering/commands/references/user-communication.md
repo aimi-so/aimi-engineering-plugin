@@ -174,7 +174,7 @@ Options:
   Edit outline — change the outline and re-expand only what the edit affects   [interactive mode only]
 ```
 
-After: `plugins/aimi-engineering/commands/references/plan/phase-3d-validate-retry.md:58`
+After: `plugins/aimi-engineering/commands/references/plan/phase-3d-validate-retry.md:68`
 ```
 What changes for you: N of your planned stories could not be written, so the plan either tries them again, leaves them out, or stops, and that decides which planned work reaches your task list.
 Stories that failed: <list of failed idx + title>

@@ -3307,6 +3307,70 @@ def verification_url_findings_sanitized(story):
     ]
 
 
+def _listed_anchor_exists(prototype_paths, project_root):
+    """True when at least one given prototype file has an anchor index-prototype-anchors lists.
+
+    Reads the file the way prototype_anchors.index does and skips the names it
+    skips (an UNSAFE character), so "has an anchor" and "index-prototype-anchors
+    prints a line" are one answer: a file with a safe anchor always prints at
+    least one line, because the one id container index drops encloses the others.
+    A path outside the project, a missing file or an unreadable one has none.
+    """
+    import prototype_anchors
+    from tasks import confined_spec_path
+
+    for path in prototype_paths:
+        resolved, inside = confined_spec_path(project_root, path)
+        if not inside or not os.path.isfile(resolved):
+            continue
+        try:
+            _raw, elements = prototype_anchors.scan(resolved)
+        except OSError:
+            continue
+        for _kind, name, _el in prototype_anchors.anchors(elements):
+            if not any(ch in name for ch in prototype_anchors.UNSAFE):
+                return True
+    return False
+
+
+def prototype_view_staging_findings(story, prototype_paths, project_root):
+    """Sanitized `verification.prototypeView` findings for one staged story.
+
+    Only validate_staging calls this, and only when the run was given
+    --prototype-path. A story that carries the key is checked by
+    prototype_view.prototype_view_findings against `prototype_paths` (the plan's
+    prototype list, standing in for metadata.prototypePaths that does not exist
+    yet). A `visual` story without the key is one finding, but only when some
+    given prototype file has an anchor to name: with none, the expander has
+    nothing to cite and the story is left alone. Any other strategy without the
+    key draws nothing. prototype_view is imported INSIDE the body for the reason
+    verify_refusal_findings gives, and the rule stays in that module.
+    """
+    if not isinstance(story, dict) or not prototype_paths:
+        return []
+    from prototype_view import FIELD, prototype_view_findings
+    from tasks import _path_echo
+
+    verification = story.get("verification")
+    if not isinstance(verification, dict):
+        return []
+    if FIELD.rsplit(".", 1)[1] in verification:
+        findings = prototype_view_findings(story, prototype_paths, project_root)
+    elif verification.get("strategy") == "visual" and _listed_anchor_exists(
+        prototype_paths, project_root
+    ):
+        findings = [
+            FIELD
+            + " is missing: name the prototype screen this visual story implements as"
+            + ' {"path": "one of '
+            + ", ".join(_path_echo(p) for p in prototype_paths)
+            + '", "anchor": "kind:name"}, with a line index-prototype-anchors prints for that file.'
+        ]
+    else:
+        findings = []
+    return [rm_sanitize(finding, _FINDING_MAXLEN) for finding in findings]
+
+
 def _depends_on_tokens(entries):
     tokens = set()
     for entry in entries:
@@ -3355,7 +3419,7 @@ def project_mismatch_findings(entry, outline_entry, root_is_git):
     return findings
 
 
-def validate_staging(staging_dir, outline=None, root_is_git=None):
+def validate_staging(staging_dir, outline=None, root_is_git=None, prototype_paths=None):
     """{idx: [finding, ...]} for the staged `NN-*.json` files that fail a rule.
 
     Files come from audit_patches.staged_idx_map -- the glob the audit gate uses,
@@ -3366,7 +3430,10 @@ def validate_staging(staging_dir, outline=None, root_is_git=None):
     of the story staged as `<to>`; that is the only producer lookup there is.
     A story's `project` is checked against its outline entry's by
     project_mismatch_findings on every run, with `root_is_git` (True, False or
-    None) deciding whether "." names a repository.
+    None) deciding whether "." names a repository. A non-empty `prototype_paths`
+    (the --prototype-path values) adds prototype_view_staging_findings per story;
+    None or an empty list runs nothing, so a run without the flag reports exactly
+    what it did before.
     """
     edges = []
     if outline is not None:
@@ -3403,6 +3470,10 @@ def validate_staging(staging_dir, outline=None, root_is_git=None):
             )
             findings.extend(symbol_declaration_missing_findings(entry))
             findings.extend(verification_url_findings_sanitized(entry))
+            if prototype_paths:
+                findings.extend(
+                    prototype_view_staging_findings(entry, prototype_paths, layout_root)
+                )
             findings.extend(malformed_outline_token_findings(entry))
             findings.extend(
                 project_mismatch_findings(entry, outline_entries.get(idx), root_is_git)
@@ -3593,7 +3664,9 @@ def run_validate_staging(args):
     outline = _read_outline_flag(args, "validate-staging")
     root_is_git = {"true": True, "false": False}.get(_flag(args, "--root-is-git", ""))
     try:
-        report = validate_staging(staging_dir, outline, root_is_git)
+        report = validate_staging(
+            staging_dir, outline, root_is_git, _flags_all(args, "--prototype-path") or None
+        )
     except (AuditRefusal, OSError) as refusal:
         die("Error: validate-staging: " + rm_sanitize(str(refusal), _FINDING_MAXLEN))
     sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=2 if report else None) + "\n")
