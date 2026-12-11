@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.173.0] - 2026-12-10
+
+/aimi:plan now checks each outline entry's repository against the child repositories of a layout whose `.aimi` root is not a git repository, writes one tasks file when a full-stack merge there involves a single repository, and offers to move an earlier plan's tasks files into the archive before the merge. The pass that reads a verify's variables no longer mistakes a single-quoted `$x` inside a `$( )` for a read.
+
+### Added
+- `validate-outline` takes `--root-is-git true|false` and, for a root that is not a git repository, `--repositories` with the child repositories bash found (`_child_repositories`). Each entry's `project` must name one of them: a missing project, one outside the set or `.` is a `bad-repository` error, and a root with no child repository is one `no-repositories` error. The report carries `outline_repositories` (`{idx: repository}`) in that case only; a git root behaves as before. `outline-shift` re-expands a kept entry whose `project` changed.
+- `validate-staging` reports a staged story whose `project` differs from its outline entry's (`project_mismatch_findings`, with `--outline`) and a story `project` of `.` in a root that is not a git repository (it names no repository there). Both go through `rm_sanitize`, and the Phase 3d retry re-expands the story.
+- `merge-shape --staging-dir <dir> --output <path>`, a read-only verb that reports what a full-stack merge would write: `{rootIsGit, projects[], split, collapse, stale[]}`, where each stale entry names an earlier tasks file of the same feature with its story and completed-story counts. It is in Pattern 2 of `hooks/auto-approve-cli.sh`.
+- `archive-stale-tasks --staging-dir <dir> --output <path> [--path <file>]...`, which moves the files `merge-shape` lists, and the lock beside each, into `.aimi/archive/` through `tasks.archive_move`. It never deletes, gives a name already in the archive a numeric suffix, and refuses a `--path` that `merge-shape` would not list. Both verbs read one lister, `stale_tasks_files`.
+- Phase 3e of `/aimi:plan` runs `merge-shape` once before the merge (`MERGE_SHAPE_JSON`) and, when earlier files would shadow the new plan, asks before archiving them. Agent mode lists them and stops, moving nothing.
+- The outline gate names each entry's repository in a non-git root and asks once when only one repository takes part; agent mode prints `[plan] one repository takes part (non-interactive): <repository>`.
+- `scripts/tests/test_merge_shape.py`, and new cases in `test_outline_contract.py`, `test_story_merge.py`, `test_tasks.py`, `test_plan_wiring.py` and `test_auto_approve_cli.py`.
+- `docs/dev/planning-verbs.md` gains `### Repository-aware planning`, which ties the repository check, the single-repository merge and the merge shape together and points to each verb's own section.
+
+### Changed
+- `story-merge --split full-stack` in a root that is not a git repository, over stories that all name one project other than `.`, writes the single `--output` file and prints `{merged, stories}` instead of a frontend and backend pair that `/aimi:execute` cannot route to a repository. `cmd_story_merge` always passes `--root-is-git true|false` from `_root_is_git`, `story_merge.py` decides in `single_repository_merge` and never calls git, and a git root keeps its pair byte for byte. The `side-um-projeto` and `side-um-projeto-barra` golden cases were re-recorded by replaying their input.
+- Phase 3e passes neither `--split` nor `--phase-aware` when `merge-shape` reports `collapse`, and passes `--feature` and `--phase` instead in roadmap mode. Its Flag rules and Return Contract name the `{merged, stories}` shape a full-stack call can return.
+- The expander prompt and the Phase 3d prep blocks hand each entry its own repository as the story's `project` in a non-git root, whatever the number of child repositories.
+- The refusals of `/aimi:execute` for an unroutable frontend and backend pair (`step-0-9-split-flow.md`, `step-1-7-phase-container.md`, `aimi-cli.sh`) name a working path: re-run `/aimi:plan` for the phase, and when the pair on disk already has every story naming one repository, delete or move the stale pair so the single file is used.
+
+### Fixed
+- `verify_reads` scans the body of a `$( )` opened inside double quotes as a fresh command, so a single-quoted `$x` there is no longer reported as a read and a `)` inside single quotes no longer closes the substitution. Backticks, `$(( ))` and an unterminated `$( )` read as before.
+
 ## [1.172.0] - 2026-12-03
 
 Brainstorm and plan check each doubt a researcher left against the file it cited before they ask it, so the user is asked only about what a quick read-only check could not settle, and is shown what was settled so it can be contested.
