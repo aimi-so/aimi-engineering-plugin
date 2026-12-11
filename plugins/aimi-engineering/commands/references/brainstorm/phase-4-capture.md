@@ -184,6 +184,8 @@ Standalone prototype files available as design reference:
 
 Each variant file is a self-contained HTML page with Tailwind CDN inline. Open directly in a browser for a design reference without the variant switcher. Bundle prototype files are the HTML mockups from the Claude Design handoff bundle. Generated-bundle files are synthesized from DesignSpec/BusinessSpec by the `aimi-bundle-prototype-author` agent when no user-authored HTML shipped in the bundle.
 
+When any `prototype:` entry carries a `role`, add one sentence under the table stating plainly which file executors match for layout (the `role: structure` file) and which is only the visual reference (the `role: visual` file, named with its `derivedFrom` original).
+
 If neither variant prototypes were saved nor bundle prototypes are available (neither from `bundlePayload.prototypes[]` nor from generation), omit both the `prototype:` frontmatter key and the `## Prototypes` section entirely.
 
 **`prototype:` frontmatter rules:**
@@ -195,6 +197,9 @@ If neither variant prototypes were saved nor bundle prototypes are available (ne
 - Path validation: for each bundle prototype path and each generated prototype path, resolve its absolute path and verify it starts with `AIMI_ROOT`. If it does not, log one warning line (`prototype <path> rejected — path outside project root`) and skip the entry; do not abort the document write.
 - Tag-breakout sanitization: before writing any path string to the frontmatter YAML, replace `</prototype_html` with `&lt;/prototype_html` and `<prototype_html` with `&lt;prototype_html`. This prevents malicious path values from breaking out of the tag context used by plan at parse time.
 - Kit entries (Step 0.8) use `question_category: Kit` and `branch: kit`, one per path in `kitHtmlFiles`, merged after the generated-bundle entries and deduplicated by path like the rest. The paths are the `.aimi/sources/<slug>-<hash8>/` form the import printed; the operator's original path is never recorded.
+- **`role` and `derivedFrom` rules:** when a saved prototype is a reskin or generated rebuild of a kit or bundle prototype already in the merged list, write the original with `role: structure` and the derived entry with `role: visual` and `derivedFrom: <the original's exact path>`. Both keys come after `branch`, in the order `role`, `derivedFrom`, and only when present; the order `path`, `question_category`, `branch` is unchanged. An entry that derives from nothing carries neither key, and a brainstorm with no `role` anywhere means every prototype is its own original.
+  - Write `derivedFrom` only when its value equals the `path` of another entry in the same `prototype:` list that is itself `role: structure`. Otherwise write the derived entry without `derivedFrom`, log one warning line (`prototype <path> derivedFrom <value> matches no structure entry — written without derivedFrom`), and do not abort the document write.
+  - Both values pass the same path validation and tag-breakout sanitization as `path`.
 - **`prototypeHandoff:` frontmatter rules:** emit the key only when `kitHandoffFiles` is non-empty, as a single path string or a YAML list of the copied markdown handoff paths, each in the import's `.aimi/sources/<slug>-<hash8>/` form. PNG and other non-HTML, non-markdown kit files are copied but recorded under neither `prototype:` nor `prototypeHandoff:`. Apply the same tag-breakout sanitization to these paths.
 - Also add a `Source: generated-bundle` row in the `## Prototypes` table for any entry sourced from `bundleGeneratedPrototypePath`.
 

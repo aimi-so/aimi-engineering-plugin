@@ -59,6 +59,7 @@ references/execute/step-0-9-split-flow.md	20480
 references/execute/usage-validation-loop.md	20480
 brainstorm.md	24576
 references/brainstorm/phase-2-visual-variant-rendering.md	24576
+references/brainstorm/phase-4-capture.md	20480
 open-pr.md	94208
 references/forge-contract.md	45056
 references/container-execution.md	36864

@@ -881,3 +881,23 @@ def test_prototype_kit_phase_4_template_has_branch_kit_and_prototype_handoff(cor
     assert "branch: kit" in text
     assert "prototypeHandoff:" in text
     assert "non-HTML, non-markdown" in text
+
+
+def test_prototype_role_and_derived_from_rules_are_in_phase_4_capture(corpus):
+    text = corpus[REFERENCES_PREFIX + "phase-4-capture.md"]
+    # the structure original and the visual derivative, linked by exact path
+    assert "`role: structure`" in text and "`role: visual`" in text
+    assert "`derivedFrom: <the original's exact path>`" in text
+    # key order stays path, question_category, branch; role then derivedFrom only when present
+    assert "`path`, `question_category`, `branch`" in text
+    assert "in the order `role`, `derivedFrom`, and only when present" in text
+    # no role anywhere: every prototype is its own original
+    assert "no `role` anywhere means every prototype is its own original" in text
+    # derivedFrom is written only against another structure entry; otherwise warn, never abort
+    assert "equals the `path` of another entry in the same `prototype:` list that is itself `role: structure`" in text
+    assert "matches no structure entry" in text
+    assert "do not abort the document write" in text
+    # same validation and sanitization as path
+    assert "Both values pass the same path validation and tag-breakout sanitization as `path`" in text
+    # the Prototypes section names the layout file
+    assert "which file executors match for layout" in text
