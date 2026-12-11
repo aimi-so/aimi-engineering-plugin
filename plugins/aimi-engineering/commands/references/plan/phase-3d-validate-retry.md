@@ -17,12 +17,12 @@ STAGING_REPORT=$($AIMI_CLI validate-staging --staging-dir "$RUN_DIR" --outline "
 printf '%s' "$STAGING_REPORT" | jq -r --arg idx "<idx>" '.[$idx] // [] | .[]'
 ```
 
-   When `resolvedPrototypeHtmlPaths` (the `.html` subset of `resolvedPrototypePaths`) is non-empty, add one `--prototype-path` per entry of it to that call, and omit the flag when it is empty:
+   When `resolvedOriginalHtmlPaths` (the `.html` subset of `resolvedPrototypePaths` without the entries of `prototypeDerived`, as `phase-3d-prototype-blocks.md` defines it) is non-empty, add one `--prototype-path` per entry of it to that call, and omit the flag when it is empty. A derived prototype is never passed, so a staged `prototypeView` naming one is reported by this call (a plan whose every prototype is derived passes no flag, and `validate-tasks` rule R31 refuses that value at Phase 4.5 through `metadata.prototypeDerived`):
 
 ```bash
 AIMI_CLI=$(cat "${AIMI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/aimi}/cli-path" 2>/dev/null || cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/aimi-engineering-cli-path" 2>/dev/null)
 : "${AIMI_CLI:?AIMI_CLI is empty — re-resolve via cat ~/.config/aimi/cli-path in this Bash call}"
-STAGING_REPORT=$($AIMI_CLI validate-staging --staging-dir "$RUN_DIR" --outline "$RUN_DIR/outline.json" --prototype-path "<html path 1>" --prototype-path "<html path 2>") || true
+STAGING_REPORT=$($AIMI_CLI validate-staging --staging-dir "$RUN_DIR" --outline "$RUN_DIR/outline.json" --prototype-path "<original html path 1>" --prototype-path "<original html path 2>") || true
 ```
 
    With the flag, a `visual` story that names no `verification.prototypeView` is a finding while some given prototype has an anchor to name, and a `prototypeView` that is malformed or does not resolve against those paths is reported as well. Without it the report is unchanged.

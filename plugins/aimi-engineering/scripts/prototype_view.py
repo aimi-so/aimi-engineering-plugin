@@ -5,13 +5,15 @@ visual story names as `{"path": <prototype>, "anchor": <kind>:<name>}`.
 Behind validate-tasks R31 (tasks.py), which imports this module only when a
 story carries the key. Pure but for reading the one prototype file:
 
-    prototype_view_findings(story, prototype_paths, project_root) -> [str]
+    prototype_view_findings(story, prototype_paths, project_root, derived_paths=None) -> [str]
 
 An absent key draws nothing. A present key, an explicit null included, must be
 an object with exactly `path` and `anchor`; `path` must be an entry of
 `metadata.prototypePaths` that stays inside the project and exists; `anchor`
 must be a line `index-prototype-anchors` could print for that file and must
-select a slice of it.
+select a slice of it. When `derived_paths` (`metadata.prototypeDerived`) lists
+that path, the screen is refused: a derived prototype is only the visual
+reference, and the structure reference is the original it derives from.
 
 THE ANCHOR RESOLVES IF AND ONLY IF `extract-prototype-sections --anchors` PRINTS
 A SLICE FOR THAT LINE, which is why this file owns no matching rule of its own:
@@ -165,7 +167,24 @@ def _shape_findings(value, echo):
     return findings, path, anchor
 
 
-def prototype_view_findings(story, prototype_paths, project_root):
+def _derived_finding(path, derived_paths, echo):
+    """The sentence for a `path` that `metadata.prototypeDerived` lists, or None.
+
+    `derived_paths` is the document's value as it stands: anything but a list
+    lists nothing, so a tasks file without the key validates as it always did.
+    """
+    if not isinstance(derived_paths, list):
+        return None
+    listed = {os.path.normpath(entry) for entry in derived_paths if isinstance(entry, str) and entry}
+    if os.path.normpath(path) not in listed:
+        return None
+    return (
+        FIELD + ".path " + echo(path) + " is a derived prototype (listed in "
+        "metadata.prototypeDerived); name the screen of the original prototype it derives from."
+    )
+
+
+def prototype_view_findings(story, prototype_paths, project_root, derived_paths=None):
     """One sentence per defect of a story's `verification.prototypeView`; []
     when the key is absent (or the story has no verification object).
 
@@ -173,7 +192,8 @@ def prototype_view_findings(story, prototype_paths, project_root):
     absent, empty or non-list value refuses every path. `project_root` is the
     directory those entries are relative to. The offending value is echoed
     through tasks._path_echo and never repaired. A path outside the project is
-    never opened.
+    never opened. `derived_paths` is `metadata.prototypeDerived` and defaults to
+    None, which refuses nothing, so a caller that predates it is unchanged.
     """
     # The two helpers come from tasks.py inside the body, as story_merge.py does
     # for the same module: tasks.py imports this file lazily, so a top-level
@@ -193,6 +213,9 @@ def prototype_view_findings(story, prototype_paths, project_root):
         findings.append(
             FIELD + ".path " + _path_echo(path) + " is not an entry of metadata.prototypePaths."
         )
+    derived = _derived_finding(path, derived_paths, _path_echo)
+    if derived is not None:
+        findings.append(derived)
     resolved, inside = confined_spec_path(project_root, path)
     if not inside:
         findings.append(FIELD + ".path " + _path_echo(path) + " escapes the project root.")

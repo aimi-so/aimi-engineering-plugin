@@ -3912,6 +3912,12 @@ def validate_tasks(docs, tasks_file, project_root, fields, warn):
     prototype_paths = (
         doc0_metadata.get("prototypePaths") if isinstance(doc0_metadata, dict) else None
     )
+    # metadata.prototypeDerived lists the prototypes the brainstorm marks role
+    # visual; a prototypeView naming one is refused. Absent means every
+    # prototype is its own original, and nothing changes.
+    prototype_derived = (
+        doc0_metadata.get("prototypeDerived") if isinstance(doc0_metadata, dict) else None
+    )
     for doc in docs:
         for story in _stories(doc):
             verification = story.get("verification") if isinstance(story, dict) else None
@@ -3921,7 +3927,9 @@ def validate_tasks(docs, tasks_file, project_root, fields, warn):
             if "prototypeView" in verification:
                 from prototype_view import prototype_view_findings
 
-                for finding in prototype_view_findings(story, prototype_paths, project_root):
+                for finding in prototype_view_findings(
+                    story, prototype_paths, project_root, prototype_derived
+                ):
                     errors.append(tasks_file + ": " + story_id + ": " + finding)
             elif (
                 verification.get("strategy") == "visual"
