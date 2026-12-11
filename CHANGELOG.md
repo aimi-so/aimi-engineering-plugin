@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.174.0] - 2026-12-11
+
+A visual story of a plan with prototypes now names the one prototype screen it is built from, and the plan checks that the screen exists before the story is merged. A large original prototype stays in the plan and is sliced per screen instead of being dropped, and a derived prototype is kept apart from the original it derives from.
+
+### Added
+- `verification.prototypeView`, an optional `{path, anchor}` on a `visual` story: `path` an entry of `metadata.prototypePaths`, `anchor` one kind-tagged line (`view`, `id`, `tab` or `heading`) that `index-prototype-anchors` prints for that file. Rule R31 of `validate-tasks` (`scripts/prototype_view.py`) makes a malformed or unresolvable one an error, one line per defect, and only warns for a visual story with no `prototypeView` in a plan that carries `metadata.prototypePaths`. An anchor resolves exactly when `extract-prototype-sections --anchors` prints a slice for it.
+- `validate-staging --prototype-path <path>`, repeatable and confined to the project. With it, a staged story carrying `prototypeView` is checked against those paths, and a visual story without one is a finding while some given file has an anchor to name. Without the flag the report is unchanged. Phase 3d step 2b passes the original prototypes so a finding feeds the existing retry loop.
+- `metadata.prototypeDerived`, the optional list of `AIMI_ROOT`-relative paths of prototypes the brainstorm marks `role: visual`, omitted when empty. R31 refuses a `prototypeView` that names one.
+- `role` (`structure` or `visual`) and `derivedFrom` keys on a `prototype:` frontmatter entry written by `/aimi:brainstorm`, so a reskin or generated rebuild is recorded with the original it derives from. A brainstorm with no `role` means every prototype is its own original.
+- The story expander receives a per-file `prototype_view_index` block, sets `verification.prototypeView` from it and writes structural layout criteria for the screen and its page frame, each citing `(prototype: <path> §<anchor>)`.
+- `scripts/tests/test_prototype_view.py`, `test_prototype_derived.py`, `test_validate_staging_prototype_path.py` and `test_expander_prototype_view.py`.
+
+### Changed
+- An original prototype over the 200 KB inline cap stays in `metadata.prototypePaths` as a path and Phase 3d slices it per screen from the file on disk, where before it was recorded in `metadata.prototypeDropped`. The cap removes derived blocks first. Screens offered to an expander come from originals only.
+- The `validate-tasks` golden replay ignores the one new R31 warning line, and `golden_from_jq.json` is untouched.
+
 ## [1.173.0] - 2026-12-10
 
 /aimi:plan now checks each outline entry's repository against the child repositories of a layout whose `.aimi` root is not a git repository, writes one tasks file when a full-stack merge there involves a single repository, and offers to move an earlier plan's tasks files into the archive before the merge. The pass that reads a verify's variables no longer mistakes a single-quoted `$x` inside a `$( )` for a read.
