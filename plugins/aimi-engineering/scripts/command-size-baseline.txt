@@ -85,6 +85,7 @@ references/execute/step-4-usage-validation.md	20480
 references/execute/phase-completion-usage-validation.md	20480
 references/execute/usage-validation-agent-consumer.md	20480
 references/execute/usage-validation-agent-surfaces.md	20480
+references/plan/phase-3c-outline-gate.md	20480
 references/plan/phase-3d5-audit-apply-gate.md	20480
 references/plan/phase-3e-story-merge.md	20480
 references/plan/phase-4-metadata-context.md	20480

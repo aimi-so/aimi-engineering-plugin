@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.176.0] - 2026-12-15
+
+/aimi:plan now walks each thing a feature creates to the end of its life and asks who performs every stage no source answers. A plan could cover how something is created and stop there: when a feature turned one thing into several, nobody asked how the second one gets filled, every later check inherited the gap, and a phase closed with that step missing.
+
+### Added
+- The spec-flow analyzer's Phase 1b, Lifecycle Walk: for each thing the feature creates or multiplies and the product keeps (a record, an entity, a slot, a setting), who fills it and on which event, what happens when its data changes later, who uses it and how it ends. When one thing becomes several, the second instance is walked on its own. A sentence that says how something happens without saying who performs it is a premise to ask about, not a fact. Every unanswered stage is an entry of the critical-questions list opening with the tag `[Lifecycle]`, asked as behaviour, and rated `Critical` when leaving it undone leaves data empty or wrong. An output, a view or a format is rebuilt on every request and is not walked, so a feature that keeps nothing new gets no lifecycle question.
+- Phase 3b.5, Ownership Check (`commands/references/plan/phase-3b5-ownership.md`): before the outline gate, every lifecycle stage gets the outline entry that builds it, `not needed`, or `none`. The gate shows the list on every render, outside the ten-line warning cap, and agent mode logs `[warn] lifecycle stage <anchor> has no outline entry`. The owning story's expander receives its stages in an `<owned_stages>` block and writes an acceptance criterion for each.
+- `scripts/tests/test_spec_flow_lifecycle.py`, which pins each link from the analyzer to the expander.
+
+### Changed
+- Phase 2.4 holds a `[Lifecycle]` question back whatever kind the extractor returned, so a name search never closes it, and counts it as `lifecycle` in its log line.
+- Phase 2.5 always asks a `[Lifecycle]` question rated `Critical`, and `user-communication.md` § Ask or Decide lists it among the questions that are never decided without asking. One rated `Important` or `Nice-to-have` is sorted like any other entry and may be decided, so a long walk does not crowd the other questions out of the gate's 20; its stage still gets an owner in Phase 3b.5. The tag is dropped from what the user sees and kept in the recorded text.
+- `phase-3c-outline-gate.md` grew past the shared ceiling and carries its own budget line, 20480.
+
 ## [1.175.1] - 2026-12-14
 
 Workers spawned by /aimi:execute now wait for slow commands with a deadline and stop the processes they started before they answer. A run had left fifteen shells looping for up to nineteen hours on waits that could never end, which kept workers stuck until they timed out.

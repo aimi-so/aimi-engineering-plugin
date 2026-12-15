@@ -130,7 +130,7 @@ The plugin decides a question alone only when all three conditions hold:
 2. It is easy to undo later.
 3. There is a clear answer from the existing code pattern or a research consensus, not taste and not a real trade-off.
 
-Security, data (migrations, deletions), new dependencies, interfaces others use and anything published are always asked, whatever the three conditions say.
+Security, data (migrations, deletions), new dependencies, interfaces others use and anything published are always asked, whatever the three conditions say. So is a spec-flow question tagged `[Lifecycle]` and rated `Critical`: it names a stage of something the feature creates that no source says who performs, and left undone that stage leaves data empty or wrong. A tagged question rated `Important` or `Nice-to-have` goes through the three conditions like any other.
 
 Before the remaining questions, the plugin shows a "Decided without asking" list in chat, in the reader's language, one line per item: what, the answer, the reason. A contested item becomes a question.
 

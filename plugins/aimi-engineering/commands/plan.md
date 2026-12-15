@@ -285,6 +285,11 @@ Before running this phase, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/plan/p
 
 Applies when: every run; the Phase 3a file holds it.
 
+## Phase 3b.5: Ownership Check
+
+Applies when: `oqDecisions[]` or `openQuestions[]` holds a `specFlow:` entry whose text starts with `[Lifecycle]`. When none does, `ownershipLines` stays empty and nothing is shown.
+Before running this phase, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/plan/phase-3b5-ownership.md in full.
+
 ## Phase 3c: Outline Gate
 
 Applies when: every run.

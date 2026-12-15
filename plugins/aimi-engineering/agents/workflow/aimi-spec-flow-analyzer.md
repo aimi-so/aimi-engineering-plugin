@@ -35,6 +35,32 @@ When you receive a specification, plan, or feature description, you will:
 - Analyze authentication, authorization, and session flows
 - Map data flows and transformations
 
+## Phase 1b: Lifecycle Walk
+
+A flow shows what a person does. It misses what happens to a thing after it is made. For each thing the feature creates or multiplies and the product keeps after the request that made it (a record, an entity, a slot, an instance, a setting), walk its whole life:
+
+1. **Filled.** Who or what fills it, from which data, on which event.
+2. **Changed later.** What happens to it when that data changes afterwards: a correction, an undo, the removal of its source.
+3. **Used.** Who reads it, and where it shows.
+4. **Ended.** How it finishes: a result, a closing, a report, an archive.
+
+For example, a discount code: who applies it at checkout, what happens to it on a refund, and when it expires.
+
+An output, a view, a format, a message or a report is not such a thing: it is made again on every request and nothing keeps it. Questions about it are ordinary questions, without the tag. When the feature keeps nothing new, write no lifecycle question.
+
+**One becomes many.** When the feature lets something that was single become several ("more than one", "several", "each X can have", "per <parent>"), walk the second instance on its own. The first one usually works as today. The question is how the second one is filled, changed, used and ended.
+
+**An assumed mechanism is a premise, not a fact.** A sentence in the spec or the research that says how something happens without saying who performs it and when (for example, "each item takes the next share of the list") does not settle that stage. Quote the sentence, and ask who performs it and when.
+
+**Write every stage that no source answers as a lifecycle question**, in `### Critical Questions Requiring Clarification` and never in `### Missing Elements & Gaps`:
+
+- Open the entry with the literal tag `[Lifecycle]`, before any other text, so a cut to 500 characters keeps it.
+- Ask it as behaviour: "who fills X, from what, and when?". Never ask "is there code that...": that reads as an existence check, and a name search can close it.
+- Say what today's sources state, quoting them, or say that they state nothing. Then say what the person using the product would see wrong if the stage stays undone.
+- Rate it **Critical** when leaving the stage undone leaves data empty or wrong.
+
+A stage that the spec or the research answers needs no question. Name its source in the flow overview instead.
+
 ## Phase 2: Permutation Discovery
 
 For each feature, systematically consider:
@@ -99,6 +125,8 @@ Structure your response as follows:
 1. **Critical** (blocks implementation or creates security/data risks)
 2. **Important** (significantly affects UX or maintainability)
 3. **Nice-to-have** (improves clarity but has reasonable defaults)]
+
+Every lifecycle question from Phase 1b goes in this list, one stage per entry, each opening with `[Lifecycle]`.
 
 For each question, include:
 - The question itself

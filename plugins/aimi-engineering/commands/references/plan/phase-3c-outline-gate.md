@@ -18,6 +18,7 @@ When `INTERACTIVE_MODE` is `agent` or `--non-interactive` was passed:
   [warn] ... and N more entries with potential outline gaps.
   ```
   (emit only the lines present in `outlineWarnings` — the examples above show the possible formats)
+- Emit the `[warn] lifecycle stage` lines of Phase 3b.5 (`phase-3b5-ownership.md`), one per stage with no owner, **before** the auto-approve line.
 - When the `.aimi` root is not a git repository and `outline_repositories` names exactly one repository, emit this line **before** the wave summary:
   ```
   [plan] one repository takes part (non-interactive): <repository>
@@ -49,6 +50,8 @@ Append `[produces P, consumes C]` to each line from `outlineCounts`; when the `.
 ```
 Waves (W): 01 02 | 03 | 04
 ```
+
+When `ownershipLines` (Phase 3b.5) is non-empty, rebuild it from the current outline and show it below the wave line, in the reader's language, under a line saying these are the lifecycle stages and the story that builds each. A line ending in `→ none` is a stage no story builds: the user adds a story for it with Add or widens one with Rename, or answers that the stage is not needed.
 
 When `outlineContractErrors` is non-empty (see the Phase 3b Outline Contract Check), show each as `[error] <code>: <message>` before the picker. **Approve is refused while any stands**: re-present the gate with the errors, and the wave line is omitted because there are no waves.
 
