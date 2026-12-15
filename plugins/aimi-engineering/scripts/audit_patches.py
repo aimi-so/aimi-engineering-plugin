@@ -91,6 +91,26 @@ The rewritten audit result also gains `changedFields`: {idx: sorted list of the
 distinct field names an applied patch changed}, with an entry only for an idx
 that received at least one applied patch.
 
+It also gains `summary`, the counts story-merge copies into the merged plan's
+`metadata.auditSummary`, so how much an audit changed outlives the staging
+directory story-merge deletes:
+
+  stories          int   staged stories the audit covered (len of auditedIdx)
+  proposed         int   patches in the auditor's `patches` array
+  applied          int   patches that landed
+  appliedByField   obj   {field: patches applied to it}, sorted by field
+  dropped          int   patches in `dropped`
+  droppedByReason  obj   {reason: count}, sorted by reason
+  capped           int   patches beyond the cap
+  unresolved       int   entries in the AUDITOR's own `unresolved` array; the
+                         cap notice this module appends is counted by `capped`
+  storiesChanged   int   staged stories that received an applied patch
+
+`proposed` is always `applied + dropped + capped`. Every key is a count or a
+name this module chose (a field from ALLOWED_FIELDS, a drop reason of its own);
+no auditor text reaches it. It is set on every apply run, so a `summary` the
+auditor wrote into the file itself never survives.
+
 `--annotate-deferred --reason <text>` prints `{annotated, oqDecisions}` instead.
 Each annotated note holds `[audit-deferred: unresolved — review before execution]`
 and the finding message; the reason reaches `oqDecisions` only. `--agent-deferral`
@@ -340,6 +360,7 @@ class _Plan:
         self.dropped = []
         self.unresolved = []
         self.capped = 0
+        self.applied_by_field = {}  # field -> patches applied to it
 
     def drop(self, idx, field, op, reason, trigger=None, rails=None):
         """Record a dropped patch. Strings are cut to 64 characters; the entry
@@ -697,6 +718,7 @@ def apply_plan(plan, docs):
             doc = candidate
             changed = True
             changed_fields.setdefault(idx, set()).add(field)
+            plan.applied_by_field[field] = plan.applied_by_field.get(field, 0) + 1
             applied += 1
         if changed:
             patched[idx] = doc
@@ -756,6 +778,28 @@ def commit_writes(writes):
 # --- The two modes --------------------------------------------------------
 
 
+def build_summary(audited, patches, auditor_unresolved, plan, changed_fields):
+    """The counts of one apply run, for `summary` (see the module docstring).
+
+    Built only from counts and from names this module chose -- ALLOWED_FIELDS
+    for `appliedByField`, its own drop reasons for `droppedByReason` -- so no
+    auditor string can reach the plan's metadata through it."""
+    by_reason = {}
+    for entry in plan.dropped:
+        by_reason[entry["reason"]] = by_reason.get(entry["reason"], 0) + 1
+    return {
+        "stories": len(audited),
+        "proposed": len(patches),
+        "applied": sum(plan.applied_by_field.values()),
+        "appliedByField": {f: plan.applied_by_field[f] for f in sorted(plan.applied_by_field)},
+        "dropped": len(plan.dropped),
+        "droppedByReason": {r: by_reason[r] for r in sorted(by_reason)},
+        "capped": plan.capped,
+        "unresolved": len(auditor_unresolved),
+        "storiesChanged": len(changed_fields),
+    }
+
+
 def run_apply(staging_dir, result_path):
     idx_map = staged_idx_map(staging_dir)
     docs = _load_staged(idx_map)
@@ -778,6 +822,9 @@ def run_apply(staging_dir, result_path):
     rewritten["changedFields"] = {
         idx: sorted(changed_fields[idx]) for idx in sorted(changed_fields)
     }
+    rewritten["summary"] = build_summary(
+        audited, result.get("patches", []), result.get("unresolved", []), plan, changed_fields
+    )
 
     writes = [(idx_map[idx], patched[idx]) for idx in plan.order if idx in patched]
     writes.append((result_path, rewritten))

@@ -57,7 +57,7 @@ import statistics
 import sys
 import time
 
-from audit_patches import NOTES_SEPARATOR, AuditRefusal, staged_idx_map
+from audit_patches import ALLOWED_FIELDS, NOTES_SEPARATOR, AuditRefusal, staged_idx_map
 from sanitize import rm_sanitize
 
 # The two caps the jq applied, at the two places it applied them. A title
@@ -415,6 +415,80 @@ def read_changed_fields(staging_dir):
             if names:
                 record[idx] = names
     return record
+
+
+# The counts apply-audit-patches stamps as `summary` (audit_patches.py's module
+# docstring is their definition), in the order they are written to metadata.
+AUDIT_SUMMARY_COUNTS = (
+    "stories",
+    "proposed",
+    "applied",
+    "dropped",
+    "capped",
+    "unresolved",
+    "storiesChanged",
+)
+AUDIT_SUMMARY_ORDER = (
+    "stories",
+    "proposed",
+    "applied",
+    "appliedByField",
+    "dropped",
+    "droppedByReason",
+    "capped",
+    "unresolved",
+    "storiesChanged",
+)
+# A drop reason is a name apply-audit-patches chose, `sanitizer:<rule>` at most.
+_DROP_REASON = re.compile(r"[A-Za-z][A-Za-z0-9:-]{0,63}")
+
+
+def _audit_count(value):
+    # bool is an int in Python; a true/false is not a count.
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _audit_count_map(value, name_ok):
+    if not isinstance(value, dict):
+        return None
+    if not all(isinstance(k, str) and name_ok(k) and _audit_count(v) for k, v in value.items()):
+        return None
+    return {k: value[k] for k in sorted(value)}
+
+
+def read_audit_summary(staging_dir):
+    """The audit's counts for metadata.auditSummary, or None.
+
+    apply-audit-patches writes `summary` into audit-result.json; this carries it
+    into the merged plan, because the writers delete the staging directory and
+    the file with it. Tolerant like read_changed_fields: a missing file, a
+    document that does not parse, a missing `summary` or one of the wrong shape
+    answers None and says nothing, because the key is a record of what the
+    audit did and must never block a merge. The value is REBUILT from closed key
+    sets, never copied: a count key missing or not a non-negative integer, a
+    field outside audit_patches.ALLOWED_FIELDS or a reason that is not a plain
+    name rejects the whole summary, so nothing the auditor wrote rides along.
+    """
+    try:
+        with open(os.path.join(staging_dir, "audit-result.json"), "r", encoding="utf-8") as handle:
+            result = json.load(handle)
+    except (OSError, ValueError, RecursionError):
+        return None
+    summary = result.get("summary") if isinstance(result, dict) else None
+    if not isinstance(summary, dict):
+        return None
+    if not all(_audit_count(summary.get(key)) for key in AUDIT_SUMMARY_COUNTS):
+        return None
+    rebuilt = {key: summary[key] for key in AUDIT_SUMMARY_COUNTS}
+    rebuilt["appliedByField"] = _audit_count_map(
+        summary.get("appliedByField"), lambda name: name in ALLOWED_FIELDS
+    )
+    rebuilt["droppedByReason"] = _audit_count_map(
+        summary.get("droppedByReason"), _DROP_REASON.fullmatch
+    )
+    if rebuilt["appliedByField"] is None or rebuilt["droppedByReason"] is None:
+        return None
+    return {key: rebuilt[key] for key in AUDIT_SUMMARY_ORDER}
 
 
 def read_staging(paths):
@@ -2083,7 +2157,7 @@ def write_atomically(path, document):
             os.close(lock_fd)
 
 
-def _metadata(title, branch_name, smells, split_group=None):
+def _metadata(title, branch_name, smells, split_group=None, audit_summary=None):
     metadata = {
         "title": title,
         "type": "feat",
@@ -2096,6 +2170,10 @@ def _metadata(title, branch_name, smells, split_group=None):
     # Injected only when non-empty, so absent-by-default stays the norm.
     if smells:
         metadata["smellWarnings"] = smells
+    # Absent unless an audit's apply run left a summary: every file of a split
+    # carries the same value, like smellWarnings.
+    if audit_summary:
+        metadata["auditSummary"] = dict(audit_summary)
     return metadata
 
 
@@ -2535,10 +2613,12 @@ def _emit(value):
     sys.stdout.write("\n")
 
 
-def write_legacy(stories, output_path, staging_dir, smells, phase_metadata=None):
+def write_legacy(stories, output_path, staging_dir, smells, phase_metadata=None, audit_summary=None):
     advisory = advisory_story_smells(stories)
     report_advisory_story_smells(advisory)
-    metadata = _metadata("feat: merged tasks", "feat/merged", smells + advisory)
+    metadata = _metadata(
+        "feat: merged tasks", "feat/merged", smells + advisory, audit_summary=audit_summary
+    )
     # Merged AFTER _metadata's own keys, which is where the hand-patched
     # phase-scoped files on disk carry them. _metadata's arguments are
     # untouched, so branchName still arrives from this caller as the literal it
@@ -2685,7 +2765,7 @@ def fe_heuristic(story):
     return re.search(FE_TEXT_PATTERN, text, re.I) is not None
 
 
-def write_side_split(stories, output_path, staging_dir, smells, phase_aware):
+def write_side_split(stories, output_path, staging_dir, smells, phase_aware, audit_summary=None):
     for story in stories:
         story["_fe"] = fe_heuristic(story)
         story["_side"] = story["_fe"]
@@ -2779,12 +2859,24 @@ def write_side_split(stories, output_path, staging_dir, smells, phase_aware):
     os.makedirs(directory, exist_ok=True)
 
     fe_doc = _document(
-        _metadata("feat: merged tasks (frontend)", "feat/merged-frontend", combined), frontend
+        _metadata(
+            "feat: merged tasks (frontend)",
+            "feat/merged-frontend",
+            combined,
+            audit_summary=audit_summary,
+        ),
+        frontend,
     )
     if write_atomically(fe_path, fe_doc) != 0:
         die("Error: story-merge: failed to write frontend output: " + fe_path)
     be_doc = _document(
-        _metadata("feat: merged tasks (backend)", "feat/merged-backend", combined), backend
+        _metadata(
+            "feat: merged tasks (backend)",
+            "feat/merged-backend",
+            combined,
+            audit_summary=audit_summary,
+        ),
+        backend,
     )
     if write_atomically(be_path, be_doc) != 0:
         die("Error: story-merge: failed to write backend output: " + be_path)
@@ -2904,7 +2996,14 @@ def _follow_cycle(follows):
 
 
 def write_project_split(
-    stories, output_path, staging_dir, smells, phase_aware, foundation_ids, branch_regex
+    stories,
+    output_path,
+    staging_dir,
+    smells,
+    phase_aware,
+    foundation_ids,
+    branch_regex,
+    audit_summary=None,
 ):
     # 1. Route every story to a project group. There is no fallback for a null
     #    key and there must not be one: this writer is only reached on the
@@ -3145,6 +3244,7 @@ def write_project_split(
                 group["branchName"],
                 combined,
                 split_group,
+                audit_summary=audit_summary,
             ),
             blocks[index]["stories"],
         )
@@ -3817,6 +3917,15 @@ def main(argv):
     audit_status = require_audit(staging_dir, paths)
     # Read here, while the staging directory still exists: the writers delete it.
     audit_changed = read_changed_fields(staging_dir)
+    # Only where the audit gate applies: a summary left in a directory now
+    # holding one story describes an audit of a plan that no longer exists. And
+    # never for the audit-failed stub, whose counts would read as a clean audit:
+    # that plan is marked by metadata.auditOpen's `_audit` entry instead.
+    audit_summary = (
+        read_audit_summary(staging_dir)
+        if len(paths) >= 2 and audit_status != "audit-failed"
+        else None
+    )
 
     stories = read_staging(paths)
     assign_ids(stories)
@@ -4112,11 +4221,16 @@ def main(argv):
                 phase_aware,
                 foundation_ids,
                 branch_regex,
+                audit_summary=audit_summary,
             )
         else:
-            write_side_split(stories, output_path, staging_dir, smells, phase_aware)
+            write_side_split(
+                stories, output_path, staging_dir, smells, phase_aware, audit_summary=audit_summary
+            )
     else:
-        write_legacy(stories, output_path, staging_dir, smells, phase_metadata)
+        write_legacy(
+            stories, output_path, staging_dir, smells, phase_metadata, audit_summary=audit_summary
+        )
     # Once, and only for a merge that completed: a refusal above never shipped
     # anything, so it must not claim a plan did. Any other status adds no line.
     if audit_status == "audit-failed":

@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.175.0] - 2026-12-14
+
+A plan now records how much its cross-story audit changed: how many patches the auditor proposed, how many landed and on which fields, how many were dropped and why, and how many findings it left open. Before this, the counts lived only in the staging directory that the merge deletes, so no finished plan could say what its audit had caught.
+
+### Added
+- `metadata.auditSummary`, an optional object of counts on every file of a plan: `stories`, `proposed`, `applied`, `appliedByField`, `dropped`, `droppedByReason`, `capped`, `unresolved` and `storiesChanged`. `story-merge` writes it; `/aimi:plan` Phase 4 never does. It is absent for a single-story plan, an audit that failed (`metadata.auditOpen` already marks that one) and every plan merged before this release.
+- `apply-audit-patches` stamps those counts as `summary` into `audit-result.json` on every apply run. They hold only numbers, field names from its allowlist and its own drop reasons, never text the auditor wrote, and a `summary` the auditor put in the file itself is replaced. `unresolved` counts the auditor's own open findings; the cap notice the verb appends is counted by `capped`.
+- `story-merge` reads the summary with `read_audit_summary` and rebuilds it from closed key sets. A malformed one (a count that is not a non-negative integer, a field outside the allowlist, a reason that is not a plain name) is left out whole and silently, and never refuses the merge. A summary left in a directory that now holds one story is ignored.
+- `summary` tests in `scripts/tests/test_audit_patches.py` and `auditSummary` tests in `scripts/tests/test_story_merge.py`, including one that feeds the reader exactly what the verb wrote.
+
+### Changed
+- None of the 96 recorded `story_merge_cases` carries a `summary`, so every one replays unchanged and `golden_from_jq.json` is untouched.
+
 ## [1.174.0] - 2026-12-11
 
 A visual story of a plan with prototypes now names the one prototype screen it is built from, and the plan checks that the screen exists before the story is merged. A large original prototype stays in the plan and is sliced per screen instead of being dropped, and a derived prototype is kept apart from the original it derives from.
