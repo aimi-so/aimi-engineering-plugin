@@ -70,6 +70,8 @@ Task(
         - FILES = metadata.finalize.files[]          ← the only paths it may write
         - COMMITS = FINALIZE_COMMITS                 ← what this run actually did
         - COMMIT_SUBJECT = metadata.finalize.commitSubject
+        - LONG_RUNNING_RULES = absolute path of references/long-running-commands.md in
+          EXECUTOR_BRIEF's directory; read it before the first command
         - Make exactly ONE commit, whose subject line is COMMIT_SUBJECT verbatim
         - Stage only paths listed in FILES; never `git add -A` and never `.`
         - Never amend, rebase, revert or otherwise rewrite a story's commit

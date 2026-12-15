@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.175.1] - 2026-12-14
+
+Workers spawned by /aimi:execute now wait for slow commands with a deadline and stop the processes they started before they answer. A run had left fifteen shells looping for up to nineteen hours on waits that could never end, which kept workers stuck until they timed out.
+
+### Fixed
+- `skills/story-executor/references/long-running-commands.md` holds the one copy of how a worker waits and cleans up. Every wait has a deadline; a worker never waits on a process by its name or command line (`pgrep -f "<pattern>"` matches the waiting shell itself); before answering it stops each process it started, by recorded PID only, and leaves the orchestrator's dev server, browser session and `usage-spawn` processes running. It also says that zsh does not split an unquoted `$VAR` into words.
+- All four kinds of worker read it: the story executor (item 4 of Project Guidelines, plus a checklist line), the reconcile worker, and the usage fix round and finalize step, whose inline prompts now pass it as `LONG_RUNNING_RULES`.
+- `aimi-agent-consumer-validator` reports `channel.entry` and `channel.stateRead` as plain commands, the form `usage-recipe-record` accepts, runs from the charter's `dir` instead of `cd <dir>;`, and leaves `channel` out, never `null`, when the channel works only as a compound command. A first verdict had reported an entry holding `;`, which the recipe then refused.
+
+### Added
+- `scripts/tests/test_long_running_commands.py`, which pins the file, its four readers, and that the executor model is spawned from those four sites only.
+
 ## [1.175.0] - 2026-12-14
 
 A plan now records how much its cross-story audit changed: how many patches the auditor proposed, how many landed and on which fields, how many were dropped and why, and how many findings it left open. Before this, the counts lived only in the staging directory that the merge deletes, so no finished plan could say what its audit had caught.

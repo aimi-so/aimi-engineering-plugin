@@ -91,7 +91,7 @@ End your final message with exactly one fenced block tagged `usage_validation_ve
 - `findings`: `[{charterId, step, heuristic, kind, severity, frequency, impact, persistence, title, expected, observed, evidence}]`. `charterId` is an id of `charters`; `step` a positive integer; `heuristic` `H1` to `H10`; `kind` is `bug`, `decision` or `unmapped`; the four ratings are integers 0 to 4; `evidence` holds at most 10 of `{type, path, exitCode}`, type `transcript` or `command`, `exitCode` required for a command.
 - `origins`: every origin you drove, empty for a stdio server.
 - `exploratoryActions`: `0`.
-- `channel`: `{transport, entry, stateRead}` of the mcp or harness channel you used.
+- `channel`: `{transport, entry, stateRead}` of the mcp or harness channel you used. It is offered for recording as given, and the recipe refuses a command holding `;`, `|`, `&`, `$`, `<`, `>`, a backtick or a newline: `stateRead` is one plain command, and so is `entry` unless the transport is `http`, where it is a loopback URL. Run from the charter's `dir` instead of writing `cd <dir>;` or `&&`. When the channel works only as a compound command, leave `channel` out (never `null`) and say why in `summary`.
 - `summary`: optional string.
 
 ```usage_validation_verdict

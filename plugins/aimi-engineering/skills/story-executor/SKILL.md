@@ -204,6 +204,8 @@ Read, in this order, before implementing:
    project boundary's root (`PROJECT_PATH` when set).
 2. An `AGENTS.md` in a directory you are about to change, when one exists.
 3. When neither file exists, `references/default-rules.md` beside this file for commit rules.
+4. Always, `references/long-running-commands.md` beside this file: how to wait for a slow
+   command and what to stop before you report. A wait with no deadline outlives you.
 
 Apply the output compression rules in the plugin's `AGENTS.md` to your status prose: fragments
 over sentences, no filler, safety escapes preserved.
@@ -565,6 +567,7 @@ caller marks the story and handles its dependents.
 
 - [ ] Every file operation stayed inside the project boundary
 - [ ] Files were read with Read/Grep/Glob, long command output went to a log
+- [ ] Every wait had a deadline, and no process you started is still running
 - [ ] Step 1.5 ran before the first edit (or the baseline came from `.aimi-probe-base`)
 - [ ] Every acceptance criterion verified
 - [ ] `story.implementation.verify` ran (when present) and exited zero

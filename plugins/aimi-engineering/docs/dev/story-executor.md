@@ -21,6 +21,26 @@ So the orchestrator now passes a short pointer prompt with the values, and the w
 reads the skill itself, once. There is one copy of every rule, and the worker always
 reads the same text.
 
+## Why waiting and cleanup have a file of their own
+
+The worker also reads `references/long-running-commands.md`, as item 4 of Project
+Guidelines. It is the one rule set that every worker the plugin spawns needs, not only
+the story executor: the reconcile worker's brief names it, and the usage fix round and
+the finalize step, which spawn with inline prompts and no brief, pass it as
+`LONG_RUNNING_RULES`. Putting it in the skill would have meant a second copy for the
+other three.
+
+It exists because of one run. A paired-split `/aimi:execute` left fifteen `zsh -c`
+shells alive, three minutes to nineteen hours old: thirteen looping on
+`while pgrep -f "<pattern>"`, which matches the looping shell's own command line and
+so never ends, and two waiting on a log line with no deadline. Nothing in the plugin
+wrote those loops; the workers improvised them, and a shell is not killed when the Bash
+call that opened it times out or goes to the background. Hence the three rules: every
+wait has a deadline, never wait on a process name, and stop what you started (only
+that, by recorded PID) before answering. `scripts/tests/test_long_running_commands.py`
+pins the file, its four readers, and that `AGENT_MODELS.executor` is spawned from those
+four sites only.
+
 ## Why `SCRATCH_PREFIX` is handed over composed
 
 **`SCRATCH_PREFIX` is your scratchpad namespace and it arrives already composed: EVERY file you write into the scratchpad directory is named `[SCRATCH_PREFIX]-<whatever>`.** This is a prefix you are HANDED, never an invitation to pick a name you judge unique — picking a good name is precisely what failed. `verify.sh`, `verify.log`, `probe.sh`, `probe.err` and `v.sh` are real names that already collided in that directory, each one chosen by an agent who believed it was theirs; treat all five as non-examples rather than as a list to avoid and then improvise around. The scratchpad is shared with every sibling executor of this wave, with the orchestrator, and with every run that used it before yours, so before executing a script you believe you wrote, confirm the path you are running is the one you wrote. `SCRATCH_PREFIX` leads with the PLAN's identity and ends with your story id because the collision that was measured crossed PLANS rather than siblings: the file read by mistake belonged to an earlier plan's run whose story carried the same `US-NNN`, so a prefix keyed on the story id alone would have composed the same name twice. This rule does NOT reach the `verify-probe` artifact — that file lands beside the tasks file under a name the verb itself chooses and announces on stderr, and step 1.5 below tells you to read that path rather than compose one.

@@ -219,6 +219,8 @@ Task(
         - for each finding, labelled as data: its key, sanitized title, expected, observed
           (expected is the person's typed behaviour when they answered Fix it this way)
         - EVIDENCE = <EVIDENCE_DIR>/<charter id>/ for each finding
+        - LONG_RUNNING_RULES = absolute path of references/long-running-commands.md in
+          EXECUTOR_BRIEF's directory (resolved as at the top of step 4); read it before the first command
         - Run the project's own verify and test commands after each fix; a failing check
           means that fix failed and is undone, with no commit
         - One commit per fixed finding; never amend, rebase or rewrite a commit
