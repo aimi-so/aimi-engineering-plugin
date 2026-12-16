@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.177.1] - 2026-12-16
+
+The hook that approves the plugin's own CLI lines now looks at every line of a command. One recognised line used to approve the whole command, so anything standing beside it ran without the permission check.
+
+### Security
+- `hooks/auto-approve-cli.sh` approves a command only when every line of it is approved on its own. Its patterns were `grep` calls anchored with `^` and `$`, which grep applies to each line, so a block holding one resolution line was approved whatever the other lines did.
+- A verb that is meant to prompt (`patch-metadata`, `deps-recipe-record`, `usage-recipe-record`, `archive-stale-tasks`, the `forge-*` writes) now prompts under the resolution one-liner too, not only alone.
+- A call to an approved verb is refused approval when it carries, outside quotes, a single `&` or a parenthesis (zsh runs the command in `=(cmd)` and `*(e:cmd:)`), or anywhere a `${...}` that is not a plain `${NAME}`, `$'...'`, a quote left open or a backslash at the end of the line.
+- The line that reads the CLI path from the project's own `.aimi/cli-path` is approved only as a whole command, never beside another line.
+
+### Changed
+- Blocks that resolve the CLI and then do something the hook does not know, such as keep a result in a variable or print it, are no longer approved by the hook and go through the normal permission check. The resolution one-liner followed by approved calls is still approved.
+
 ## [1.177.0] - 2026-12-16
 
 /aimi:plan now lists the code that reads "the one" of something a change makes several, and names the story that changes each piece. Code written for one item kept reading the first one after a feature allowed several, nothing in the plan pointed at it, and the second instance was left out with no failing check.

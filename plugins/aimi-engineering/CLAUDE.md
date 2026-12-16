@@ -9,7 +9,7 @@ area live under `docs/dev/`; read the one that matches what you are about to cha
 | File | Read before changing |
 |---|---|
 | `docs/dev/efforts.md` | the per-category effort setting: `categories.<host>.efforts`, `resolve-efforts`, `effort-options`, the `--<category>-effort` flags, `AGENT_EFFORTS` annotations, `tools/aimi-task.ts`'s variant, the headless effort check |
-| `docs/dev/hooks.md` | a hook guard (staging-file, raw forge write) or a bypass env (§ Guard Bypass Envs) |
+| `docs/dev/hooks.md` | a hook guard (staging-file, raw forge write), what `hooks/auto-approve-cli.sh` approves (§ CLI auto-approval) or a bypass env (§ Guard Bypass Envs) |
 | `docs/dev/ratchets.md` | the artifact-language or spec-section ratchet, the choice-sites tracking list (`scripts/choice-sites-baseline.txt`), or their baselines |
 | `docs/dev/routers.md` | `commands/plan.md`, `commands/execute.md`, their step files, or the OpenCode references allowlist |
 | `docs/dev/execute-wave-loop.md` | `commands/references/execute/step-4-wave-execution-loop.md` or `commands/references/execute/bookkeeping-resolve.md` (the reasoning their comments point at), or the `verifyStage` key of `.aimi/config.json`, `verify-stage-declared` and `AIMI_VERIFY_STAGE` (§ Stage-aware verification) |
