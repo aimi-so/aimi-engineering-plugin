@@ -26,6 +26,9 @@ Merge all findings into a structured consolidation with these sections:
 3. **File References** — Concrete file paths relevant to the feature, grouped by concern (schema, backend, UI, config)
 4. **Learnings** — Institutional knowledge from `.aimi/solutions/`: gotchas, past mistakes, proven approaches
 5. **External Insights** — Best practices and framework guidance from external research (empty if Phase 1.5b was skipped)
+6. **Single-Item Readers** — the readers of "the one" of something the change makes several (`${CLAUDE_PLUGIN_ROOT}/commands/references/single-item-readers.md`), copied from the `## Single-Item Readers` section of each codebase research file in `allResearchPaths`, never summarized. Write one line per reader as the file has it, with ` | source: <basename>` appended, after sanitizing `reads:` and `why:` as that file says (newlines, `$(` and backticks stripped, each cut to 200 characters). A `Partial:` line is copied and sanitized the same way, with the same ` | source: <basename>`. A section holding `None` gives the line `None (checked: <basename>)`. A codebase research file with no such section gives `Not checked: <basename>`, which is what a file written before this rule, or without its path, leaves.
+
+**Section 6 is read from the file, not the summary.** It is the second exception to the trust-the-summary rule, beside the measure blocks below: the section lives in the research file body and never in the Task summary, so open each codebase research file in `allResearchPaths`, fresh or reused, and copy it from there.
 
 **Re-execute every measure block.** A number a researcher wrote is not evidence
 until this step re-derives it. The three research agents' Structured Findings

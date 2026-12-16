@@ -117,9 +117,10 @@ Task subagent_type="aimi-engineering:workflow:aimi-story-expander"
   [producerStoryBlock]
 
   [If this entry's ownedStagesBlock (Phase 3b.5 Ownership Check) is non-empty]:
-  Lifecycle stages this story owns, wrapped in <owned_stages>, one per line
-  with its recorded answer. Each one needs an acceptance criterion that
-  performs the stage, and verify runs it:
+  Lifecycle stages and single-item readers this story owns, wrapped in
+  <owned_stages>, one per line with its recorded answer. Each stage needs an
+  acceptance criterion that performs the stage, and verify runs it; each
+  reader's file goes in implementation.files and its change in tasks[]:
   [ownedStagesBlock]
 
   [If priorPlanningGapsBlock (Phase 1.7b) is non-empty]:

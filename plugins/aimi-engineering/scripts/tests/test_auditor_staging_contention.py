@@ -119,8 +119,8 @@ def test_unchanged_paragraphs_and_concern_headings():
     assert "no story may claim a finalize-owned path because of it" in c3
     assert "applies to the listed pairs only" in c3.lower()
     heads = re.findall(r"^### (\d+)\. ", _agent(), re.M)
-    assert heads == [str(n) for n in range(1, 10)]
-    assert "nine-concern audit" in _agent()
+    assert heads == [str(n) for n in range(1, 11)]
+    assert "ten-concern audit" in _agent()
     assert "Declared bookkeeping paths" in _spawn()
 
 

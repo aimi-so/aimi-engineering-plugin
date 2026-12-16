@@ -184,7 +184,7 @@ def test_the_lines_survive_the_warning_cap_and_every_edit():
 def test_agent_mode_warns_for_each_unowned_stage():
     assert "[warn] lifecycle stage <anchor> has no outline entry" in OWNERSHIP
     fast_path = _section(OUTLINE_GATE, "### Non-Interactive Fast Path", "### Interactive Outline Gate Loop")
-    assert "`[warn] lifecycle stage` lines of Phase 3b.5" in fast_path
+    assert "`[warn] lifecycle stage` and `[warn] single-item reader` lines of Phase 3b.5" in fast_path
 
 
 def test_the_interactive_gate_shows_the_lines_on_every_render():

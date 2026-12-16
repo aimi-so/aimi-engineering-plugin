@@ -50,6 +50,8 @@ An output, a view, a format, a message or a report is not such a thing: it is ma
 
 **One becomes many.** When the feature lets something that was single become several ("more than one", "several", "each X can have", "per <parent>"), walk the second instance on its own. The first one usually works as today. The question is how the second one is filled, changed, used and ended.
 
+**The research may already list the readers of the one.** When the research context has a Single-Item Readers section, each reader in it is code that reads only one instance today: a place where the second instance must be used. Name those readers under Used in the flow overview. Do not ask about a listed reader again: a reader of class `all` gets its owner from the plan, and an `undecided` one is already a research question. Ask only about a stage no reader and no other source answers.
+
 **An assumed mechanism is a premise, not a fact.** A sentence in the spec or the research that says how something happens without saying who performs it and when (for example, "each item takes the next share of the list") does not settle that stage. Quote the sentence, and ask who performs it and when.
 
 **Write every stage that no source answers as a lifecycle question**, in `### Critical Questions Requiring Clarification` and never in `### Missing Elements & Gaps`:

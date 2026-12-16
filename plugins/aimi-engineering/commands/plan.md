@@ -287,7 +287,7 @@ Applies when: every run; the Phase 3a file holds it.
 
 ## Phase 3b.5: Ownership Check
 
-Applies when: `oqDecisions[]` or `openQuestions[]` holds a `specFlow:` entry whose text starts with `[Lifecycle]`. When none does, `ownershipLines` stays empty and nothing is shown.
+Applies when: `oqDecisions[]` or `openQuestions[]` holds a `specFlow:` entry whose text starts with `[Lifecycle]`, or section 6 of the Phase 1.6 consolidation (Single-Item Readers) lists a reader of class `all` or `undecided` or a `Not checked:` or `Partial:` line. When neither holds, `ownershipLines` stays empty and nothing is shown.
 Before running this phase, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/plan/phase-3b5-ownership.md in full.
 
 ## Phase 3c: Outline Gate

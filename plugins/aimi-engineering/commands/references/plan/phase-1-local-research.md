@@ -101,6 +101,18 @@ Where `<suffix>` is `codebase`, `learnings`, `best-practices`, or `framework-doc
 
 **When `ROADMAP_MODE=false`:** this step does not run — behavior is unchanged from today.
 
+### Resolve the Single-Item Rules
+
+The codebase researcher writes its `## Single-Item Readers` section from `${CLAUDE_PLUGIN_ROOT}/commands/references/single-item-readers.md` and needs that file's absolute path. The file sits beside the CLI that runs this session, on both hosts and under `AIMI_DEV_DIR` alike. Resolve it once and read it back from the line it echoes:
+
+```bash
+AIMI_CLI=$(cat "${AIMI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/aimi}/cli-path" 2>/dev/null || cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/aimi-engineering-cli-path" 2>/dev/null)
+: "${AIMI_CLI:?AIMI_CLI is empty — re-resolve via cat ~/.config/aimi/cli-path in this Bash call}"
+R="$(cd "$(dirname "$AIMI_CLI")/.." && pwd)/commands/references/single-item-readers.md"; [ -f "$R" ] && echo "SINGLE_ITEM_RULES=$R" || echo "SINGLE_ITEM_RULES_MISSING=$R"
+```
+
+On `SINGLE_ITEM_RULES_MISSING`, spawn the researcher without the `SINGLE_ITEM_RULES` line. Its file then has no such section, and Phase 1.6 records the check as not run.
+
 ### Run Research Agents
 
 Run these agents **in parallel** using the Task tool.
@@ -119,6 +131,7 @@ Task subagent_type="aimi-engineering:research:aimi-codebase-researcher"
            Look for: existing patterns, CLAUDE.md guidance, similar features,
            technology familiarity, file structure conventions.
            outputPath: .aimi/research/YYYY-MM-DD-[topicSlug]-[RUN_TS]-codebase.md
+           [If SINGLE_ITEM_RULES was echoed]: SINGLE_ITEM_RULES: [SINGLE_ITEM_RULES]
            [If the feature description contains 'migrate' or 'migration']:
            Migration origin hint (likely renamed in target — NOT the search target):
              legacySymbol: [legacy class/module/function name, if known]

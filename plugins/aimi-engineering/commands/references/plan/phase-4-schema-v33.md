@@ -74,7 +74,7 @@
     "designTokens": "object (optional, flat token map parsed from DesignSpec § 1; keys are token categories e.g. color, typography, spacing, radii, shadow, transition; values verbatim from spec)",
     "decisions": [
       {
-        "anchor": "string (unique key, one of: <brainstorm-path>:L<line> | businessSpec:L<line> | designSpec:L<line> | researchFile:<basename>:OQ<n> | specFlow:CriticalQ<n> | specFlow:Gap<n> | scopeNeg:<entity-slug> | scopePos:<entity-slug> | outline:edit:<idx> | outline:edit:reorder)",
+        "anchor": "string (unique key, one of: <brainstorm-path>:L<line> | businessSpec:L<line> | designSpec:L<line> | researchFile:<basename>:OQ<n> | specFlow:CriticalQ<n> | specFlow:Gap<n> | scopeNeg:<entity-slug> | scopePos:<entity-slug> | outline:edit:<idx> | outline:edit:reorder | outline:edit:repository | outline:edit:not-needed)",
         "source": "string (one of: <brainstorm-path>:L<line> | businessSpec:L<line> | designSpec:L<line> | researchFile:<basename>:OQ<n> | specFlow:CriticalQ<n> | specFlow:Gap<n> | scopeNegVerifier | scopePosVerifier | codebaseVerified | outline — for outline-gate edits recorded in Phase 3c)",
         "text": "string (the OQ text or the trimmed line containing the marker, or description of the outline edit)",
         "resolution": "string (the user's choice, or '[deferred]')",

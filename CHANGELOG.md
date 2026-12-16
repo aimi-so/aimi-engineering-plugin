@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.177.0] - 2026-12-16
+
+/aimi:plan now lists the code that reads "the one" of something a change makes several, and names the story that changes each piece. Code written for one item kept reading the first one after a feature allowed several, nothing in the plan pointed at it, and the second instance was left out with no failing check.
+
+### Added
+- `commands/references/single-item-readers.md`, the one rule for the `## Single-Item Readers` section: the signals that code assumes one item (a query returning one record, a fixed value such as `PRIMARY`, a unique index on the parent's key, a singular name), the data-flow step from each write to every read, the classes `all`, `primary-only` and `undecided`, and the locked line `- <path>:<line> | project: | reads: | class: | why:`. `None` means the check ran and found no reader; a missing section means it did not run; a last line `Partial: <what was not opened>` says the researcher left files unopened. An `undecided` reader is also asked as a research question with no `name:` field, so no name search can settle it, and readers that one answer settles share one question, listed on nested `also:` lines, so they take one place in the gate's 20.
+- The codebase researcher writes that section when its prompt carries `SINGLE_ITEM_RULES`, the absolute path of the rules file, and writes no section without it. `/aimi:plan`, `/aimi:brainstorm` and the task-planner skill resolve the path beside the CLI and pass it on every run.
+- Concern 10 of the cross-story auditor, Single-item readers left out: a reader of class `all` that no staged story names in `implementation.files` or `tasks[]` becomes an `unresolved[]` item, never a patch.
+- `scripts/tests/test_single_item_readers.py`, which pins each link and runs the resolution block under bash and zsh.
+
+### Changed
+- Phase 1.6 copies the section, from the research file and not the summary, as a sixth consolidation section, Single-Item Readers, with a `Not checked` line for a file that has none and the `Partial:` line of a file that has one. The task-planner skill's consolidation does the same and gives every `all` reader a story.
+- Phase 3b.5 names the outline entry that changes each reader of class `all` or `undecided`, beside the lifecycle stages, and the Phase 3c gate shows those lines, the readers of one owner joined on one line and each reader with no owner on its own. A list that is partial or was never checked says so there. Agent mode logs `[warn] single-item reader <path>:<line> has no outline entry` and the same two notes. Answering at the gate that a stage or a reader is not needed is now recorded (`outline:edit:not-needed`) and kept on every later render; before, the line came back as `none`. The owning story's expander receives the reader in `<owned_stages>` and puts its file in `implementation.files` and its change in `tasks[]`.
+- The spec-flow analyzer names the listed readers under the Used stage and does not ask about them again.
+
 ## [1.176.0] - 2026-12-15
 
 /aimi:plan now walks each thing a feature creates to the end of its life and asks who performs every stage no source answers. A plan could cover how something is created and stop there: when a feature turned one thing into several, nobody asked how the second one gets filled, every later check inherited the gap, and a phase closed with that step missing.

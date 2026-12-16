@@ -18,7 +18,7 @@ When `INTERACTIVE_MODE` is `agent` or `--non-interactive` was passed:
   [warn] ... and N more entries with potential outline gaps.
   ```
   (emit only the lines present in `outlineWarnings` — the examples above show the possible formats)
-- Emit the `[warn] lifecycle stage` lines of Phase 3b.5 (`phase-3b5-ownership.md`), one per stage with no owner, **before** the auto-approve line.
+- Emit the `[warn] lifecycle stage` and `[warn] single-item reader` lines of Phase 3b.5 (`phase-3b5-ownership.md`), one per stage or reader with no owner, and its `[warn] single-item readers:` lines, **before** the auto-approve line.
 - When the `.aimi` root is not a git repository and `outline_repositories` names exactly one repository, emit this line **before** the wave summary:
   ```
   [plan] one repository takes part (non-interactive): <repository>
@@ -51,7 +51,7 @@ Append `[produces P, consumes C]` to each line from `outlineCounts`; when the `.
 Waves (W): 01 02 | 03 | 04
 ```
 
-When `ownershipLines` (Phase 3b.5) is non-empty, rebuild it from the current outline and show it below the wave line, in the reader's language, under a line saying these are the lifecycle stages and the story that builds each. A line ending in `→ none` is a stage no story builds: the user adds a story for it with Add or widens one with Rename, or answers that the stage is not needed.
+When `ownershipLines` (Phase 3b.5) is non-empty, rebuild it from the current outline and show it below the wave line, in the reader's language, under a line saying these are the lifecycle stages and the code that reads only one item, with the story that builds or changes each. Readers with the same owner are joined on one line, as Phase 3b.5 says. A line ending in `→ none` is a stage no story builds or a reader no story changes: the user adds a story for it with Add or widens one with Rename, or answers that it is not needed. Record that answer in `oqDecisions[]` as `{"anchor": "outline:edit:not-needed", "source": "outline", "text": "<each stage anchor or reader <path>:<line> it covers>", "resolution": "not needed"}`, one entry that a later answer extends, and re-present the gate. A `not checked` line says the research behind it never looked for such readers, and a `partial` line names the files it left unopened, so the list may be missing some.
 
 When `outlineContractErrors` is non-empty (see the Phase 3b Outline Contract Check), show each as `[error] <code>: <message>` before the picker. **Approve is refused while any stands**: re-present the gate with the errors, and the wave line is omitted because there are no waves.
 

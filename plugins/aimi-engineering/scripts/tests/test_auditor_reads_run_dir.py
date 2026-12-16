@@ -71,5 +71,5 @@ def test_error_table_drops_cap_row_and_names_consolidation_trigger():
 
 
 def test_pinned_strings_survive():
-    assert "nine audit concerns" in SPAWN
-    assert "nine-concern audit" in AGENT
+    assert "ten audit concerns" in SPAWN
+    assert "ten-concern audit" in AGENT

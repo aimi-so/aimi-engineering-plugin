@@ -264,6 +264,13 @@ $ grep -c '^## ' commands/plan.md
    it with `grep -c '^## Open Questions'`, and a translated heading counts zero
    silently.
 
+   When your prompt carries `SINGLE_ITEM_RULES`, an absolute path, read that
+   file and write the `## Single-Item Readers` section it describes before
+   `## Open Questions`: the bare line `None` when the change makes nothing
+   several. With no such path, or a file you cannot read, write no such
+   section: a missing section means "not checked", and `None` would claim a
+   check that never ran.
+
 A future `verify-citations` CLI pass will mechanically check this cite-or-mark discipline.
 
 **Quality Assurance:**
