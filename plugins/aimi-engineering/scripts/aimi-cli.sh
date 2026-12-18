@@ -2664,7 +2664,8 @@ cmd_remove_story() {
 # verification.status a caller should reach for instead of a raw update-field
 # write, because it demands --reason for a skipped verdict and refuses it for
 # passed/failed, in one locked crossing.
-# Usage: set-verification <id> <passed|failed|skipped> --reason <text> [--tasks-file <path>]
+# Usage: set-verification <id> <passed|failed> [--tasks-file <path>]
+#        set-verification <id> skipped --reason <text> [--tasks-file <path>]
 cmd_set_verification() {
   local tasks_file positional=() reason="" remaining=()
   local args=("$@")
@@ -2683,7 +2684,8 @@ cmd_set_verification() {
   local status="${positional[1]:-}"
 
   if [ -z "$story_id" ] || [ -z "$status" ]; then
-    echo "Usage: aimi-cli.sh set-verification <story-id> <passed|failed|skipped> --reason <text> [--tasks-file <path>]" >&2
+    echo "Usage: aimi-cli.sh set-verification <story-id> <passed|failed> [--tasks-file <path>]" >&2
+    echo "       aimi-cli.sh set-verification <story-id> skipped --reason <text> [--tasks-file <path>]" >&2
     echo "  --reason is required when <status> is skipped, and refused for passed/failed." >&2
     exit 1
   fi
@@ -19080,7 +19082,8 @@ COMMANDS:
                               nothing) when the id is not found, the story is not
                               pending, another story depends on it, it is the only
                               story left in the file, or --reason is missing/empty.
-    set-verification <id> <passed|failed|skipped> --reason <text> [--tasks-file <path>]
+    set-verification <id> <passed|failed> [--tasks-file <path>]
+    set-verification <id> skipped --reason <text> [--tasks-file <path>]
                               Record an explicit verification verdict in one locked
                               crossing (returns {id, verification} JSON). --reason is
                               required when the status is skipped and refused for
