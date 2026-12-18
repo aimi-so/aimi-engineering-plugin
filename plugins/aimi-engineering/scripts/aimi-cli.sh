@@ -862,6 +862,16 @@ _aimi_models_config_path() {
   printf '%s\n' "$aimi_dir/models.json"
 }
 
+_aimi_models_host() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    printf 'codex\n'
+  elif _is_claude_code_host; then
+    printf 'claudeCode\n'
+  else
+    printf 'opencode\n'
+  fi
+}
+
 # Return the path to the models first-run prompt marker file for the active host.
 # The marker is per-host: `models-prompt-seen-claudeCode` or `models-prompt-seen-opencode`.
 # This lets a user dismiss the prompt independently on each host — picking
@@ -11387,6 +11397,10 @@ _normalize_model_id() {
 # available" and preserve the existing fail-safe: the configured value is used
 # as-is rather than refused against a set nobody could produce.
 _host_valid_models() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    python3 "$_AIMI_SCRIPT_DIR/codex-models.py" ids || true
+    return 0
+  fi
   if _is_claude_code_host; then
     printf 'opus\nsonnet\nhaiku\n'
     return 0
@@ -11427,6 +11441,10 @@ _host_valid_models() {
 # _oc_models_cache_path, whose entries hold the plain id list. Bounded by
 # timeout or gtimeout when the host has one. Reused by effort-options.
 _oc_variant_catalog() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    python3 "$_AIMI_SCRIPT_DIR/codex-models.py"
+    return
+  fi
   command -v opencode >/dev/null 2>&1 || return 0
   local _bound="" _help _out
   if command -v timeout >/dev/null 2>&1; then
@@ -11549,11 +11567,7 @@ cmd_resolve_models() {
 
   # Determine host key
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
 
   # The host's valid set — Claude Code's three aliases, or OpenCode's
   # `opencode models` output — plus the two host-shaped literals its warnings
@@ -11572,6 +11586,7 @@ cmd_resolve_models() {
     _host_qualifier="must be exactly opus, sonnet, or haiku; "
   else
     _host_name="OpenCode"
+    [ "$host" != "codex" ] || _host_name="Codex"
     _host_qualifier=""
   fi
 
@@ -11620,11 +11635,7 @@ cmd_resolve_efforts() {
   fi
 
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
 
   if ! _models_python3_or_degrade resolve-efforts all-inherit; then
     printf '%s\n' "$_fallback"
@@ -11670,7 +11681,7 @@ cmd_effort_options() {
   fi
 
   if [ "$_have_model" = "0" ]; then
-    echo "Error: effort-options: --model <id> is required on OpenCode" >&2
+    echo "Error: effort-options: --model <id> is required on $([ "${AIMI_HOST:-}" = codex ] && printf Codex || printf OpenCode)" >&2
     return 1
   fi
   if [ "$_model" = "inherit" ]; then
@@ -11684,7 +11695,7 @@ cmd_effort_options() {
   fi
 
   local _catalog
-  _catalog=$(_oc_variant_catalog) || _catalog=""
+  _catalog=$(AIMI_CODEX_CATALOG_FALLBACK=1 _oc_variant_catalog) || _catalog=""
   printf '%s' "$_catalog" | python3 "$(_aimi_models_py)" effort-options --model "$_model"
 }
 
@@ -11718,11 +11729,7 @@ cmd_get_current_models() {
   fi
 
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
 
   if ! _models_python3_or_degrade get-current-models all-null; then
     printf '%s\n' "$_fallback"
@@ -11768,9 +11775,13 @@ cmd_list_models() {
   fi
 
   local _models_list
-  _models_list=$(_host_valid_models)
+  _models_list=$(AIMI_CODEX_CATALOG_FALLBACK=1 _host_valid_models)
 
   if [ -z "${_models_list:-}" ]; then
+    if [ "${AIMI_HOST:-}" = "codex" ]; then
+      printf '[]\n'
+      return 0
+    fi
     echo "Warning: list-models: opencode binary not found or returned no models; using built-in Anthropic model list." >&2
     _models_list="anthropic/claude-haiku-4-5
 anthropic/claude-sonnet-4-6
