@@ -204,6 +204,7 @@ NUMERIC_VERSION_FILTER = {
 }
 
 KNOWN_DIVERGENCES = {
+    "pc-aimi-config-somente-leitura-cc": "Return immediately when mktemp fails, without trying an empty filename.",
     **D2_ABORTS,
     **D11_AND_D13,
     **PC_EMPTY_GLOB,
@@ -449,6 +450,20 @@ def test_the_fix_changed_only_what_it_named(label, tmp_path):
         pytest.skip(KNOWN_DIVERGENCES[label])
     for field in FIELDS:
         assert actual[field] == case[field], label + " . " + field
+
+
+def test_read_only_cache_reports_only_the_original_failure(tmp_path):
+    case = CASES["pc-aimi-config-somente-leitura-cc"]
+    actual = replay(case["input"], str(tmp_path))
+    for field in FIELDS:
+        if field != "stdout":
+            assert actual[field] == case[field]
+    expected = json.loads(case["stdout"])
+    expected["message"] = (
+        "write_global_cli_cache failed: mktemp: failed to create file via template "
+        "'/TMP/aimi-config/cli-path.XXXXXX': Permission denied"
+    )
+    assert json.loads(actual["stdout"]) == expected
 
 
 def test_the_divergence_table_names_only_cases_that_exist():

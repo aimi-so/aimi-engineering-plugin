@@ -1010,6 +1010,17 @@ write_aimi_models_config() {
 }
 
 # Atomically write the CLI path to the global cache file
+_write_cache_pointer() {
+  local cache_file="$1" path="$2" tmp_file
+  tmp_file=$(mktemp "${cache_file}.XXXXXX") || return 1
+  if ! printf '%s\n' "$path" > "$tmp_file" ||
+     ! chmod 0600 "$tmp_file" ||
+     ! mv "$tmp_file" "$cache_file"; then
+    rm -f -- "$tmp_file"
+    return 1
+  fi
+}
+
 # Usage: write_global_cli_cache "/path/to/aimi-cli.sh"
 # Never persists an ephemeral git-worktree copy: a path under a `.worktrees/`
 # segment is invoked from a throwaway checkout (e.g. test-aimi-cli.sh running
@@ -1053,11 +1064,7 @@ write_global_cli_cache() {
     echo "Error: write_global_cli_cache: cannot create directory: $cache_dir" >&2
     return 1
   fi
-  local tmp_file
-  tmp_file=$(mktemp "${cache_file}.XXXXXX")
-  printf '%s\n' "$path" > "$tmp_file"
-  chmod 0600 "$tmp_file"
-  mv "$tmp_file" "$cache_file"
+  _write_cache_pointer "$cache_file" "$path"
 }
 
 # _validate_directory_source_identity: admit a cached path only when it is
@@ -1227,11 +1234,7 @@ write_global_worktree_cache() {
     echo "Error: write_global_worktree_cache: cannot create directory: $cache_dir" >&2
     return 1
   fi
-  local tmp_file
-  tmp_file=$(mktemp "${cache_file}.XXXXXX")
-  printf '%s\n' "$path" > "$tmp_file"
-  chmod 0600 "$tmp_file"
-  mv "$tmp_file" "$cache_file"
+  _write_cache_pointer "$cache_file" "$path"
 }
 
 # _validate_cached_worktree_path: run a worktree path through the whitelist case statement
@@ -1583,7 +1586,9 @@ cmd_init_session() {
   local self_path
   self_path=$(resolve_path "$0")
   write_state "cli-path" "$self_path"
-  write_global_cli_cache "$self_path"
+  if [ "${AIMI_HOST:-}" != codex ]; then
+    write_global_cli_cache "$self_path"
+  fi
 
   # ---- the seam. Above: WHERE THIS SCRIPT IS. Below: WHAT THE DOCUMENT SAYS.
   # The three lines above never cross into tasks.py and never will: inside it
