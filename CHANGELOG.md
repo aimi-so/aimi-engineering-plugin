@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Fixed
+- Codex sessions keep the CLI path in the project even when the global configuration is read-only. Cache writes stop at the first filesystem error.
+- Codex can reuse an explicit choice of configured models or parent settings within the authorized conversation. A restricted profile no longer causes repeated model discovery errors.
+- Plan summaries show repository order. Codex reports implementation, story verification and final usage validation separately across split projects.
+- CLI help separates skipped verification (reason required) from passed and failed verdicts.
+
 ## [1.177.1] - 2026-12-16
 
 The hook that approves the plugin's own CLI lines now looks at every line of a command. One recognised line used to approve the whole command, so anything standing beside it ran without the permission check.
