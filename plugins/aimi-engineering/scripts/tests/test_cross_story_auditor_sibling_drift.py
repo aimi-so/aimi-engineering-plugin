@@ -20,11 +20,11 @@ def _section(n):
     return AGENT_TEXT[m.start():end]
 
 
-def test_nine_numbered_concern_headings_remain():
+def test_ten_numbered_concern_headings_remain():
     nums = re.findall(r"^### (\d+)\. ", AGENT_TEXT, re.M)
-    assert nums == [str(i) for i in range(1, 10)]
-    assert "nine concerns" in AGENT_TEXT
-    assert "nine-concern" in AGENT_TEXT
+    assert nums == [str(i) for i in range(1, 11)]
+    assert "ten concerns" in AGENT_TEXT
+    assert "ten-concern" in AGENT_TEXT
 
 
 def test_concern_one_covers_identifier_drift():

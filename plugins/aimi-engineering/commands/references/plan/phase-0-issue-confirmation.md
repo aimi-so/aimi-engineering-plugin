@@ -62,8 +62,10 @@ whole list in **exactly one** AskUserQuestion call — never one call per
 candidate — as a multi-select whose options are the surviving issues, each
 labelled with its own element's `number` and `title`:
 
-```
+```choice consent
+What changes for you: the issues you choose are the ones the pull request will close when it is merged, and an issue you leave out is left open.
 Which issues does this plan close?
+Options:
 #<number> — <title>
 #<number> — <title>
 …

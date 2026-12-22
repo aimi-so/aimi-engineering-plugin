@@ -8,23 +8,30 @@ Collect open questions surfaced by the research agents before spec analysis begi
 
 **Source set — scan each researcher file that was written or reused this run:**
 
-1. **Researcher `## Open Questions` sections.** For each research file path in `metadata.researchPaths` (plus every path value in `reusedResearch` when set), read the file and locate its `## Open Questions` section. Each list entry in that section — lines starting with `-` or `*` — that does not already carry a `[resolved: ...]` or `[deferred: ...]` suffix becomes an OQ entry with:
-   - `source: researchFile`
-   - `anchor: <basename>:OQ<n>` where `<basename>` is the filename without path and `<n>` is the 1-based index of the entry within that file's `## Open Questions` list.
+1. **Researcher `## Open Questions` sections.** For each research file path in `metadata.researchPaths` (plus every path value in `reusedResearch` when set), read the section per `${CLAUDE_PLUGIN_ROOT}/commands/references/research-open-questions.md`: only top-level entries count, a section holding the bare line `None` or an absent section yields no entries, and the anchor stays `<basename>:OQ<n>`. An entry already carrying a `[resolved: ...]` or `[deferred: ...]` suffix is skipped; every other entry becomes an OQ entry with `source: researchFile` and that anchor.
 2. **`[PROMOTE-TO-OPEN-QUESTIONS]` tags.** Scan every researcher file for lines containing the literal tag `[PROMOTE-TO-OPEN-QUESTIONS]`. Each such line (regardless of which section it lives in) that is not already in the collected list becomes an OQ entry with the same `anchor` format: `<basename>:OQ<n>`.
+
+**Reused files note.** When at least one reused research file (a `reusedResearch` path) has no `## Open Questions` section, show one note line in chat, in the reader's language, in agent mode too: `Note: <K> reused research files were written before the fixed format and carry no open questions.` `<K>` counts those files; a file whose section is `None` is not counted.
 
 Merge all collected entries into the shared `openQuestions[]` accumulator first established by Phase 0.5.
 
 **Dedup by anchor:** before adding any entry, check `oqDecisions[]` for an existing entry with the same anchor. If a matching entry exists and already carries a resolution, skip the entry — do not re-ask.
 
-**Sanitize OQ text** before passing to AskUserQuestion: strip newlines, remove any `$(` sequences, remove backtick characters, and truncate to 500 characters (same sanitization regime applied to Path Hints earlier in this pipeline).
+**Sanitize OQ text** before passing to AskUserQuestion: strip newlines, remove any `$(` sequences, remove backtick characters, and truncate to 500 characters (same sanitization regime applied to Path Hints earlier in this pipeline). This runs before the rewrite below.
 
-**20-OQ aggregate cap with priority sort:** if the combined count of new (unresolved, post-dedup) OQs from this phase exceeds 20, sort by researcher priority — codebase researcher OQs first, then best-practices, then learnings, then design-bundle — and present only the first 20. Emit a single warning line listing the anchors of any entries that were dropped by the cap.
+**Dedup by text:** entries whose text is identical once case and whitespace are normalized are merged across researchers, keeping the first anchor in collection order; a merged duplicate is never asked.
+
+**Confirm before asking.** When at least one researcher entry was collected, read `${CLAUDE_PLUGIN_ROOT}/commands/references/plan/phase-1-8a-confirm-before-asking.md` in full and run it now: it settles what a read of the cited file can settle and shows that list before the sort below.
+
+**Sort before the cap.** Sort every new entry per `commands/references/user-communication.md` § Ask or Decide (the three conditions and the always-asked topics) before the cap below, so a decidable entry is never dropped as deferred; the cap then counts only the entries left to ask.
+
+**20-OQ aggregate cap with priority sort:** if the combined count of new (unresolved, post-dedup) OQs from this phase exceeds 20, sort by researcher priority — codebase researcher OQs first, then best-practices, then framework-docs, then learnings, then design-bundle — and present only the first 20. Emit a single warning line listing the anchors of any entries that were dropped by the cap.
 
 **For each new entry in `openQuestions[]`** without a resolution:
-- Call AskUserQuestion with the OQ text. Include `source` and `anchor` in the question header (e.g., `OQ · researchFile 2026-05-13-codebase.md:OQ3`) so the user knows exactly what they are deciding on.
-- When `prototypePaths` or `prototypeBlocks` is non-empty, compose the options per `commands/references/user-communication.md` § Prototype-First Options; only the option composition changes, the OQ text is still relayed.
-- Record the resolution in working memory `oqDecisions[]` keyed by anchor, using the form `researchFile:<basename>:OQ<n>` as the `source` field.
+- Before the first question, show one `Decided without asking` list in chat, in the reader's language, with one line per decided entry (what, the answer, the reason) per § Ask or Decide; a contested item becomes a question. Record each decided entry in working memory `oqDecisions[]` keyed by anchor, with `resolution: "decided: <short English label>"`.
+- Call AskUserQuestion for every remaining entry, written per `commands/references/user-communication.md` § Impact-First Choices: the header names the topic in at most 12 characters, the text opens with what changes for the user, a line `Not confirmed: tried <what was tried>` comes before the last line, and the `source` and `anchor` sit on that last line beginning `Source:`. The OQ text is rewritten into that shape, not relayed as written. `<what was tried>` is the `research-oq-check` `tried` text for `not-found`, `not-checkable` and `refused`, and `could not be checked` for an entry whose file answered `checked: false` or was never matched; a `contradicted` entry's line shows both places: `Not confirmed: cited <path:line>, found at <path:line>`. A doubt the check settled that must still be asked (an always-asked topic or a scope change) carries no such line: it states what the check found, with the `<path>:<line>` it read.
+- When `prototypePaths` or `prototypeBlocks` is non-empty, compose the options per `commands/references/user-communication.md` § Prototype-First Options; only the option composition changes, and the OQ text is still rewritten as the bullet above says.
+- Record the chosen option's short English label as the resolution in working memory `oqDecisions[]` keyed by anchor, using the form `researchFile:<basename>:OQ<n>` as the `source` field.
 
 **Do NOT write sentinels back to the researcher `.md` files** — researcher files are read-only artifacts from this gate's perspective. Only `oqDecisions[]` is mutated.
 
@@ -119,7 +126,18 @@ Task subagent_type="aimi-engineering:workflow:aimi-scope-positive-verifier"
 
 2. **Evaluate the verdict:**
    - **`CONFIRM`** — positive is supported by data-flow evidence; both resolver path and data-field path confirmed present. Accept the premise silently; the story remains skipped or scoped-down. No user action needed.
-   - **`REFUTE` or `PARTIAL`** — positive is contradicted or incomplete. **Do NOT accept the positive as a plan premise.** Do NOT auto-add new outline entries or silently build scope on the unverified claim. Surface the verifier's `correctionHint` to the user via a single AskUserQuestion prompt describing the mismatch and asking how to proceed (restore full scope, keep scoped-down, or defer).
+   - **`REFUTE` or `PARTIAL`** — positive is contradicted or incomplete. **Do NOT accept the positive as a plan premise.** Do NOT auto-add new outline entries or silently build scope on the unverified claim. Surface the verifier's `correctionHint` to the user via a single AskUserQuestion prompt describing the mismatch and asking how to proceed, written as the block below (text rewritten per `commands/references/user-communication.md` § Impact-First Choices):
+
+```choice
+What changes for you: the check found that work the research called already done may still be missing, so the plan either adds that work back or leaves it out.
+How should the plan treat the claim that <entity> is already done?
+The check says: <verifier correctionHint>
+Source: <entity-slug>, from the post-research check
+Options:
+A — Restore full scope (Recommended) — The check contradicted the claim, so the work most likely still needs doing. If wrong, you review stories you did not need; removing them from the plan undoes it.
+B — Keep scoped-down — The plan stays smaller but trusts a claim the check disputed. If wrong, the work is missing and shows up only when you run the plan; a later plan can add it back.
+C — Decide later — The plan marks the point as unresolved and carries on. If wrong, you must settle it before running the plan; answering it at review undoes the delay.
+```
 
 3. **Record the outcome** in `oqDecisions[]` as a new entry with:
    - `anchor: scopePos:<entity-slug>` (where `entity-slug` is the entity name lowercased, spaces replaced with hyphens)

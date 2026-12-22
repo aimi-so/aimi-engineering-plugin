@@ -65,11 +65,12 @@ echo "$INTERACTIVE_MODE"
 
 **When `INTERACTIVE_MODE=picker`:** Use **AskUserQuestion** exactly once for the whole run, with exactly two options:
 
-```
+```choice consent
+What changes for you: pushing sends the commits of [branchName] to origin, where other people and CI can see them; skipping keeps everything on this machine.
 All stories are complete. Push [branchName] to origin now?
-
-A — Push now
-B — Skip (push it yourself later, or run /aimi:open-pr)
+Options:
+A — Push now — Sends [branchName] to origin for every repository in this run. If wrong, unfinished work is visible to others; deleting the branch on origin takes it back.
+B — Skip — Nothing leaves this machine, and you push it yourself later or run /aimi:open-pr. If wrong, the work stays unpublished until you do.
 ```
 
 **Option A:** proceed to the push in § Container Mode: Push the Branch. **Option B:** set `SKIP_PUSH=true` — the same variable that reference's own push block gates on — and skip straight to § Container Mode: Remove the Container. Anything that is not an explicit A — a dismissed prompt, an unparseable answer, no answer at all — is B: silence is not approval. Ask once for the whole run, not once per project group; one answer governs every participating group (`publish-confirmation.md`). Write the question and its option text in whatever language the person is writing in, never a hardcoded one (`${CLAUDE_PLUGIN_ROOT}/commands/references/user-communication.md`'s Adaptive Language Rule).

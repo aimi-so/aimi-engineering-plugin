@@ -36,6 +36,14 @@ validate_branch_name() {
 # Get repo root
 GIT_ROOT=$(git rev-parse --show-toplevel)
 WORKTREE_DIR="$GIT_ROOT/.worktrees"
+_CODEX_WORKTREE_RESOLVER="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/../../../scripts/codex_worktree.py"
+
+_codex_worktree() {
+  [[ "${AIMI_HOST:-}" == codex ]] || return 1
+  local action="$1"
+  shift
+  python3 "$_CODEX_WORKTREE_RESOLVER" "$action" "$GIT_ROOT" "$@"
+}
 
 # Ensure .worktrees is in .gitignore
 ensure_gitignore() {
@@ -184,7 +192,7 @@ _emit_worktree_sentinels() {
 
 # Create a new worktree
 create_worktree() {
-  local branch_name=""
+  local branch_name="" codex_layout=false
   # Left EMPTY until argument parsing finishes: the default is resolved after
   # the loop, from the repository this create is actually running in, so an
   # explicit --from (or a positional second argument) still wins simply by
@@ -200,6 +208,11 @@ create_worktree() {
   # Parse arguments (supports both positional and --from flag)
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      --codex)
+        [[ "${AIMI_HOST:-}" == codex ]] || { echo "Error: --codex requires AIMI_HOST=codex" >&2; return 1; }
+        codex_layout=true
+        shift
+        ;;
       --from)
         from_branch="$2"
         shift 2
@@ -252,11 +265,26 @@ create_worktree() {
   # Require the .git entry, not just the directory, so a stray non-worktree
   # directory at this path isn't mistaken for a worktree to reuse.
   if [[ -d "$worktree_path" && -e "$worktree_path/.git" ]]; then
+    if [[ "${AIMI_HOST:-}" == codex && "$(git -C "$worktree_path" branch --show-current)" != "$branch_name" ]]; then
+      echo "Error: $worktree_path is on a different branch" >&2
+      return 1
+    fi
     echo -e "${YELLOW}Worktree already exists at: $worktree_path${NC}"
     echo "$worktree_path"
     _emit_worktree_sentinels "$worktree_path"
     return
   fi
+
+  if [[ "$codex_layout" == true ]]; then
+    worktree_path=$(_codex_worktree create "$branch_name" "$from_branch") || return 1
+    _emit_worktree_sentinels "$worktree_path"
+    return
+  fi
+  if worktree_path=$(_codex_registered_worktree "$branch_name"); then
+    _emit_worktree_sentinels "$worktree_path"
+    return
+  fi
+  worktree_path="$WORKTREE_DIR/$branch_name"
 
   echo -e "${BLUE}Creating worktree: $branch_name${NC}"
   echo "  From: $from_branch"
@@ -476,7 +504,11 @@ list_worktrees() {
   echo -e "${BLUE}Available worktrees:${NC}"
   echo ""
 
-  if [[ ! -d "$WORKTREE_DIR" ]]; then
+  local external=""
+  if [[ "${AIMI_HOST:-}" == codex ]]; then
+    external=$(_codex_worktree list) || return 1
+  fi
+  if [[ ! -d "$WORKTREE_DIR" && -z "$external" ]]; then
     echo -e "${YELLOW}No worktrees found${NC}"
     return
   fi
@@ -501,6 +533,10 @@ list_worktrees() {
     fi
   done < <(_registered_worktree_paths)
 
+  if [[ -n "$external" ]]; then
+    printf '%s\n' "$external"
+    count=$((count + $(printf '%s\n' "$external" | wc -l)))
+  fi
   if [[ $count -eq 0 ]]; then
     echo -e "${YELLOW}No worktrees found${NC}"
   else
@@ -525,7 +561,9 @@ switch_worktree() {
     exit 1
   fi
 
-  local worktree_path="$WORKTREE_DIR/$worktree_name"
+  local worktree_path
+  if [[ "${AIMI_HOST:-}" == codex ]]; then validate_branch_name "$worktree_name"; fi
+  worktree_path=$(_codex_registered_worktree "$worktree_name") || worktree_path="$WORKTREE_DIR/$worktree_name"
 
   if [[ ! -d "$worktree_path" ]]; then
     echo -e "${RED}Error: Worktree not found: $worktree_name${NC}"
@@ -558,6 +596,11 @@ copy_env_to_worktree() {
       return 1
     fi
   else
+    if [[ "${AIMI_HOST:-}" == codex ]]; then validate_branch_name "$worktree_name"; fi
+    if worktree_path=$(_codex_registered_worktree "$worktree_name"); then
+      _codex_worktree copy-env "$worktree_name"
+      return
+    fi
     worktree_path="$WORKTREE_DIR/$worktree_name"
 
     if [[ ! -d "$worktree_path" ]]; then
@@ -700,6 +743,19 @@ remove_worktree() {
 
   # Validate worktree name
   validate_branch_name "$worktree_name"
+
+  if [[ "${AIMI_HOST:-}" == codex && ! -e "$WORKTREE_DIR/$worktree_name" ]]; then
+    if ! _codex_registered_worktree "$worktree_name" >/dev/null; then
+      echo "Error: no registered worktree for $worktree_name, preserving branch" >&2
+      return 1
+    fi
+    if ! serve_status "$worktree_name" | jq -e '.running == false' >/dev/null; then
+      echo "Error: stop the registered server before removing this worktree" >&2
+      return 1
+    fi
+    _codex_worktree remove "$worktree_name" "$keep_branch"
+    return
+  fi
 
   # Stop any dev server registered for this worktree before removing its
   # backing directory — best-effort: serve_stop always returns 0 on every
@@ -1222,21 +1278,23 @@ install_deps() {
     # Validate worktree name before any filesystem access
     validate_branch_name "$worktree_name"
 
-    worktree_path="$WORKTREE_DIR/$worktree_name"
+    if ! worktree_path=$(_codex_registered_worktree "$worktree_name"); then
+      worktree_path="$WORKTREE_DIR/$worktree_name"
 
-    # Path containment check — prevent directory traversal
-    local resolved_path
-    resolved_path=$(realpath -m "$worktree_path")
-    local resolved_dir
-    resolved_dir=$(realpath -m "$WORKTREE_DIR")
-    if [[ ! "$resolved_path" == "$resolved_dir"/* ]]; then
-      echo -e "${RED}Error: Worktree path escapes expected directory${NC}" >&2
-      exit 1
-    fi
+      # Path containment check — prevent directory traversal
+      local resolved_path
+      resolved_path=$(realpath -m "$worktree_path")
+      local resolved_dir
+      resolved_dir=$(realpath -m "$WORKTREE_DIR")
+      if [[ ! "$resolved_path" == "$resolved_dir"/* ]]; then
+        echo -e "${RED}Error: Worktree path escapes expected directory${NC}" >&2
+        exit 1
+      fi
 
-    if [[ ! -d "$worktree_path" ]]; then
-      echo -e "${RED}Error: Worktree directory not found: $worktree_name${NC}" >&2
-      exit 1
+      if [[ ! -d "$worktree_path" ]]; then
+        echo -e "${RED}Error: Worktree directory not found: $worktree_name${NC}" >&2
+        exit 1
+      fi
     fi
   fi
 
@@ -1962,12 +2020,17 @@ _dev_server_read_all() {
 # `--root` names the checkout the command runs from (GIT_ROOT) instead, keyed
 # by its own path: serve start --root, serve stop --root and serve status
 # --root all resolve it here.
+_codex_registered_worktree() {
+  [[ "${AIMI_HOST:-}" == codex && ! -e "$WORKTREE_DIR/$1" ]] || return 1
+  _codex_worktree branch "$1"
+}
+
 _dev_server_key() {
   local worktree_name="$1"
   if [[ "$worktree_name" == "--root" ]]; then
     realpath -m "$GIT_ROOT"
   else
-    realpath -m "$WORKTREE_DIR/$worktree_name"
+    _codex_registered_worktree "$worktree_name" || realpath -m "$WORKTREE_DIR/$worktree_name"
   fi
 }
 
@@ -2483,31 +2546,34 @@ serve_start() {
 
   validate_branch_name "$worktree_name"
 
-  worktree_path="$WORKTREE_DIR/$worktree_name"
-  dev_server_key=$(_dev_server_key "$worktree_name")
+  if worktree_path=$(_codex_registered_worktree "$worktree_name"); then
+    dev_server_key="$worktree_path"
+  else
+    worktree_path="$WORKTREE_DIR/$worktree_name"
+    dev_server_key=$(realpath -m "$worktree_path")
+    # Path containment check — prevent directory traversal
+    local resolved_path
+    resolved_path=$(realpath -m "$worktree_path")
+    local resolved_dir
+    resolved_dir=$(realpath -m "$WORKTREE_DIR")
+    if [[ ! "$resolved_path" == "$resolved_dir"/* ]]; then
+      # Argument-validation failure, not a runtime degradation: the caller
+      # passed a structurally invalid or malicious name. Same category as a
+      # missing argument (see validate_branch_name above), and the same exit
+      # code install_deps already uses for the identical check.
+      echo -e "${RED}Error: Worktree path escapes expected directory${NC}" >&2
+      exit 1
+    fi
 
-  # Path containment check — prevent directory traversal
-  local resolved_path
-  resolved_path=$(realpath -m "$worktree_path")
-  local resolved_dir
-  resolved_dir=$(realpath -m "$WORKTREE_DIR")
-  if [[ ! "$resolved_path" == "$resolved_dir"/* ]]; then
-    # Argument-validation failure, not a runtime degradation: the caller
-    # passed a structurally invalid or malicious name. Same category as a
-    # missing argument (see validate_branch_name above), and the same exit
-    # code install_deps already uses for the identical check.
-    echo -e "${RED}Error: Worktree path escapes expected directory${NC}" >&2
-    exit 1
-  fi
-
-  if [[ ! -d "$worktree_path" ]]; then
-    # Also a caller bug, not a degradation: a worktree that was supposed to
-    # exist doesn't. Mirrors install_deps' exit 1 for the same condition —
-    # distinct from "no package.json"/"no dev script" below, which are
-    # legitimate skips for a real, existing worktree.
-    echo -e "${RED}Error: Worktree directory not found: $worktree_name${NC}" >&2
-    exit 1
-  fi
+    if [[ ! -d "$worktree_path" ]]; then
+      # Also a caller bug, not a degradation: a worktree that was supposed to
+      # exist doesn't. Mirrors install_deps' exit 1 for the same condition —
+      # distinct from "no package.json"/"no dev script" below, which are
+      # legitimate skips for a real, existing worktree.
+      echo -e "${RED}Error: Worktree directory not found: $worktree_name${NC}" >&2
+      exit 1
+    fi
+    fi
   fi
 
   local stop_hint="serve stop $worktree_name"
@@ -2921,9 +2987,8 @@ Git Worktree Manager
 Usage: worktree-manager.sh <command> [options]
 
 Commands:
-  create <branch-name> [--from <branch>]  Create new worktree (copies env files automatically --
-                                          see AIMI_WORKTREE_ENV_GLOBS below)
-                                          (from-branch defaults to main)
+  create <branch-name> [--from <branch>] [--codex]  Create from the current branch by default
+                                          --codex requires AIMI_HOST=codex and skips env copying
   remove | rm <name> [--keep-branch]  Remove a specific worktree and its branch
                                       (--keep-branch skips branch deletion, default off)
   list | ls                           List all worktrees

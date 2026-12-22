@@ -109,8 +109,25 @@ Every review agent but the auditor ends with the same two sections, how it works
 
 ## Choosing models per category
 
-Each of the four agent categories can run on a different Claude model. Configure it with `/aimi:setup-models`, or by hand in `~/.config/aimi/models.json`.
+The five agent categories are research, review, design, workflow and executor.
+Claude Code and OpenCode expose `/aimi:setup-models`. Codex exposes
+`$aimi-engineering:aimi-setup-models` and lists model IDs and reasoning levels
+through the Codex app server. All three store their assignments in
+`~/.config/aimi/models.json`, with one table per host.
 
-Each category also carries an effort: delivered per spawn on Claude Code, as the model variant through `aimi-task` on OpenCode, and readable with `aimi-cli resolve-efforts`. See [commands.md](commands.md#aimisetup-models) for what it means per host and what overrides it.
+Each category can also select an effort. Claude Code passes it per spawn.
+OpenCode passes a model variant through `aimi-task`. The Codex workflow uses
+`python3 scripts/codex-agent.py executor . --dispatch-plan` to inspect the
+executor settings. All roles use native `spawn_agent` by default. The parent
+passes explicit model and reasoning effort settings when authorized and
+omits inherited fields. If the host requires an explicit user request,
+authorize the selected settings for the workflow before delegation.
+Standalone `codex exec` workers require the helper's explicit `--exec` mode.
+A saved model
+that resolves to another value blocks dispatch. Each story gets a fresh worker.
+The parent session keeps its model. Use
+`AIMI_HOST=codex aimi-cli resolve-efforts` to inspect the saved Codex values.
+See [commands.md](commands.md#aimisetup-models) for the Claude Code and OpenCode
+setup commands.
 
 See [architecture.md](architecture.md#per-category-model-configuration) for how the resolution works.

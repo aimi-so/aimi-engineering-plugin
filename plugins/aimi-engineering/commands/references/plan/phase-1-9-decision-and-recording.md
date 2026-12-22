@@ -23,16 +23,31 @@ When `INTERACTIVE_MODE=agent`:
 
 Sanitize the 3 pointer-block summary bullets before display: strip newlines, strip backticks, strip command-substitution (`$(`) sequences, cap each at 500 characters.
 
-Present via **AskUserQuestion** with exactly three options, verbatim. The first option's copy depends on this root's `foundationModeByRoot` value — everything else about the three-option set is identical across modes, and identical across roots:
+Present via **AskUserQuestion** one of the two blocks below, picked by this root's `foundationModeByRoot` value. Each block holds three options in the same order (Accept, Adjust, Skip), with Accept as the single recommended option; the three are fixed in the English template, and the model translates them at run time under the Adaptive Language Rule (`commands/references/user-communication.md`). Everything but Accept's copy is identical across modes, and identical across roots.
 
-```
-[foundationMode=greenfield] Accept — use the proposed architecture
-[foundationMode=brownfield] Accept — capture the existing conventions
-Adjust — describe changes
-Skip — plan without a foundation
+When `foundationModeByRoot` is `greenfield`:
+
+```choice
+What changes for you: the plan either builds on an architecture proposed for this new project or leaves each story to choose its own layout, and that decides how consistent the new code is.
+Should the plan use the proposed architecture?
+Options:
+Accept (Recommended) — The project is new, so one shared architecture now keeps every story consistent. If wrong, stories follow a layout you would not have picked; nothing is written until the stories run, and planning again changes it.
+Adjust — Describe your changes and the proposal is redrafted before you decide.
+Skip — Plan without reviewing the proposed architecture first. If wrong, each story picks its own layout and the code may end up inconsistent; planning again brings the proposal back.
 ```
 
-For a non-`.` root, name the repository in the question text presented above those options (e.g. "Foundation proposal for `<root>`"), so the successive gates of a multi-root run are distinguishable; the three option labels themselves stay verbatim as written above, in every root's presentation. The `.` root's presentation is unchanged.
+When `foundationModeByRoot` is `brownfield`:
+
+```choice
+What changes for you: the plan either follows a write-up of how this project already does things or leaves each story to guess its conventions, and that decides how well the new code fits the old.
+Should the plan capture the existing conventions?
+Options:
+Accept (Recommended) — The write-up comes from your existing code, so new stories match what is already there. If wrong, a convention it got wrong is followed; nothing is written until the stories run, and planning again corrects it.
+Adjust — Describe your changes and the write-up is redrafted before you decide.
+Skip — Plan without reviewing the existing conventions first. If wrong, stories may not match how the project already works; planning again brings the write-up back.
+```
+
+For a non-`.` root, name the repository in the question text presented above those options (e.g. "Architecture proposal for `<root>`"), so the successive questions of a multi-root run are distinguishable; the three options keep their order and label words in every root's presentation, translated at run time as above. The `.` root's presentation is unchanged.
 
 - **[Accept]:** `foundationAcceptedByRoot[<root>] = true`, `foundationProposalPathByRoot[<root>]` = `FOUNDATION_OUTPUT_PATH_BY_ROOT[<root>]` (the orchestrator-supplied `outputPath` from Step 2 — **never** the agent's returned `research_file` string). **Confinement rationale:** the architect's return value is agent-controlled data; trusting it verbatim would let a subverted or malfunctioning agent point this root's proposal path at an arbitrary readable file (e.g. `.env`, `~/.ssh/id_rsa`), which Phase 3d would then inline into every sub-agent prompt this run. Since `FOUNDATION_OUTPUT_PATH_BY_ROOT[<root>]` is deterministic — the same templated path, carrying only the validated `<repoSlug>`, is dictated to the agent in every spawn and re-spawn for this root this session — pinning to it costs nothing and closes that path. The existence check in Step 2's failure handling still applies (an unreadable file is caught there, before this step runs). **Deferred write:** selecting Accept — in either mode — does NOT write `CLAUDE.md`/`AGENTS.md` to disk now; it only records the decision and pins this root's proposal path to the reviewed proposal file. The actual write happens later, when `/aimi:execute` runs the foundation story that Phase 3b/3c thread this proposal into. Record the decision per Step 5 with `resolution: "accepted"` when zero Adjust rounds preceded this choice for this root this session, or `resolution: "adjusted-N-rounds"` (N = the number of Adjust rounds taken for this root) otherwise. Continue with the next root, or proceed to Phase 2 when this was the last.
 

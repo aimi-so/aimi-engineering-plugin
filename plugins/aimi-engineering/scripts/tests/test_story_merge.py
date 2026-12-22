@@ -188,7 +188,9 @@ def test_the_axis_is_decided_by_distinct_project_count_and_nothing_else():
         label for label in CASES if any(p.endswith("-frontend-tasks.json") for p in _written(label))
     ]
     assert not set(project_axis) & set(side_axis), "no case may take both axes"
-    assert len(project_axis) >= 10 and len(side_axis) >= 10
+    # Two one-project cases left the SIDE axis when a non-git root began writing
+    # one file for them, so the floor is eight, not ten.
+    assert len(project_axis) >= 10 and len(side_axis) >= 8
 
     for label in project_axis:
         total = _docs(label)[0]["metadata"]["splitGroup"]["total"]
@@ -260,8 +262,131 @@ def test_a_trailing_slash_groups_with_its_unslashed_twin():
     """One normalization, used by both the axis decision and the grouping pass.
     Two rules is how one branch for two repositories came back."""
     assert SM.group_key("apps/web/") == SM.group_key("apps/web")
-    assert len(_written("side-um-projeto-barra")) == 2, "one project, so the SIDE axis"
+    assert len(_written("side-um-projeto-barra")) == 1, (
+        "one project in a root that is not a git repository, so one routable file"
+    )
     assert len(_written("proj-barra-final")) == 2, "two projects that normalize apart"
+
+
+def _tagged(title, project, files):
+    story = _staging_story(title)
+    story["implementation"]["files"] = files
+    if project is not None:
+        story["project"] = project
+    return story
+
+
+_FE_FILE = "src/components/Widget.tsx"
+_BE_FILE = "app/controllers/widget_controller.rb"
+
+
+@pytest.mark.parametrize(
+    "projects,split_mode,root_is_git,expected",
+    [
+        (["apps/web", "apps/web"], "full-stack", False, True),
+        (["apps/web", "apps/web/"], "full-stack", False, True),
+        (["apps/web", "apps/web"], "full-stack", True, False),
+        (["apps/web", "apps/web"], "full-stack", None, False),
+        (["apps/web", "apps/web"], "legacy", False, False),
+        (["."], "full-stack", False, False),
+        (["."], "full-stack", True, False),
+        ([None, None], "full-stack", False, False),
+        (["apps/web", "apps/api"], "full-stack", False, False),
+        (["apps/web", "."], "full-stack", False, False),
+        (["apps/web", None], "full-stack", False, False),
+    ],
+)
+def test_single_repository_merge_decides_the_collapse(projects, split_mode, root_is_git, expected):
+    stories = [{"id": "US-00" + str(i + 1), "project": p} for i, p in enumerate(projects)]
+    assert SM.single_repository_merge(stories, split_mode, root_is_git) is expected
+
+
+def _init_git(path):
+    subprocess.run(["git", "init", "-q", str(path)], check=True, capture_output=True)
+
+
+def test_a_one_project_full_stack_merge_in_a_non_git_root_writes_one_file(tmp_path):
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", "apps/web/", [_BE_FILE]),
+    }
+    proc, doc = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == {"merged": ".aimi/tasks/out-tasks.json", "stories": 2}
+    tasks = os.path.join(str(tmp_path), ".aimi", "tasks")
+    assert sorted(n for n in os.listdir(tasks) if n.endswith(".json")) == ["out-tasks.json"]
+    assert "splitGroup" not in doc["metadata"]
+    assert [s["project"] for s in doc["userStories"]] == ["apps/web", "apps/web/"]
+
+
+def test_a_git_root_keeps_the_side_pair_for_one_project(tmp_path):
+    _init_git(tmp_path)
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", "apps/web", [_BE_FILE]),
+    }
+    proc, _ = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout)
+    assert out["frontend"].endswith("-frontend-tasks.json")
+    assert out["backend"].endswith("-backend-tasks.json")
+    tasks = os.path.join(str(tmp_path), ".aimi", "tasks")
+    assert sorted(n for n in os.listdir(tasks) if n.endswith(".json")) == [
+        "out-tasks-backend-tasks.json",
+        "out-tasks-frontend-tasks.json",
+    ]
+
+
+@pytest.mark.parametrize("project", [".", None])
+def test_a_non_git_root_keeps_the_pair_for_a_lone_dot_or_no_project(tmp_path, project):
+    files = {
+        "01-fe.json": _tagged("React Widget page", project, [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", project, [_BE_FILE]),
+    }
+    proc, _ = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 0, proc.stderr
+    assert "frontend" in json.loads(proc.stdout)
+
+
+def test_a_non_git_root_still_refuses_an_untagged_story_beside_a_tagged_one(tmp_path):
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", None, [_BE_FILE]),
+    }
+    proc, doc = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 1 and doc is None
+    assert "EVERY story needs a project" in proc.stderr
+
+
+def test_a_non_git_root_with_two_projects_still_splits_by_project(tmp_path):
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", "apps/api", [_BE_FILE]),
+    }
+    proc, _ = _merge(tmp_path, files, ["--split", "full-stack"])
+    assert proc.returncode == 0, proc.stderr
+    tasks = os.path.join(str(tmp_path), ".aimi", "tasks")
+    assert len([n for n in os.listdir(tasks) if n.endswith("-tasks.json")]) == 2
+
+
+def test_story_merge_without_the_root_flag_keeps_the_side_pair(tmp_path):
+    """story_merge.py never calls git: the flag absent is today's behaviour."""
+    files = {
+        "01-fe.json": _tagged("React Widget page", "apps/web", [_FE_FILE]),
+        "02-be.json": _tagged("Widget API endpoint", "apps/web", [_BE_FILE]),
+    }
+    files["audit-result.json"] = _audit_sidecar(files)
+    root = str(tmp_path)
+    stg = _stage(tmp_path, files)
+    os.makedirs(os.path.join(root, ".aimi", "tasks"), exist_ok=True)
+    proc = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "story_merge.py"), "--staging-dir", stg,
+         "--output", os.path.join(root, ".aimi", "tasks", "out-tasks.json"),
+         "--split", "full-stack"],
+        cwd=root, capture_output=True, text=True, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "frontend" in json.loads(proc.stdout)
 
 
 # ---------------------------------------------------------------------------
@@ -4055,3 +4180,195 @@ def test_implementation_symbols_a_valid_map_reaches_the_merged_tasks_unchanged(t
     stories = _by_title(doc)
     assert stories["A"]["implementation"]["symbols"] == declared
     assert "symbols" not in stories["B"]["implementation"]
+
+
+# --- metadata.auditSummary ---------------------------------------------------
+#
+# apply-audit-patches stamps `summary` into audit-result.json and story-merge
+# carries it into the plan's metadata, because the merge deletes the staging
+# directory the file lives in. The reader rebuilds it from closed key sets and
+# drops a malformed one whole, without ever refusing the merge.
+
+_SUMMARY = {
+    "stories": 2,
+    "proposed": 5,
+    "applied": 3,
+    "appliedByField": {"acceptanceCriteria": 1, "dependsOn": 2},
+    "dropped": 1,
+    "droppedByReason": {"sanitizer:instruction-override": 1},
+    "capped": 1,
+    "unresolved": 2,
+    "storiesChanged": 2,
+}
+
+
+def _two_stories():
+    return {"01-a.json": _smelly("A"), "02-b.json": _smelly("B")}
+
+
+def _with_summary(files, summary):
+    files = dict(files)
+    files["audit-result.json"] = _audit_sidecar(files, summary=summary)
+    return files
+
+
+def test_a_merged_plan_carries_the_audit_summary_it_was_merged_with(tmp_path):
+    proc, doc = _merge(tmp_path, _with_summary(_two_stories(), _SUMMARY))
+    assert proc.returncode == 0, proc.stderr
+    assert doc["metadata"]["auditSummary"] == _SUMMARY
+    assert list(doc["metadata"]["auditSummary"]) == list(SM.AUDIT_SUMMARY_ORDER)
+
+
+def test_an_audit_result_without_a_summary_adds_no_key(tmp_path):
+    proc, doc = _merge(tmp_path, _two_stories())
+    assert proc.returncode == 0, proc.stderr
+    assert "auditSummary" not in doc["metadata"]
+
+
+@pytest.mark.parametrize(
+    "args, projects",
+    [
+        (["--split", "full-stack"], (None, None)),
+        (["--split", "full-stack"], ("services/api", "apps/web")),
+    ],
+    ids=["side-pair", "project-split"],
+)
+def test_every_file_of_a_split_carries_the_same_audit_summary(tmp_path, args, projects):
+    files = _with_summary(_split_files(*projects), dict(_SUMMARY, stories=4))
+    proc, _ = _merge(tmp_path, files, args=args)
+    assert proc.returncode == 0, proc.stderr
+    docs = _split_docs(tmp_path)
+    assert len(docs) == 2
+    assert docs[0]["metadata"]["auditSummary"] == docs[1]["metadata"]["auditSummary"]
+    assert docs[0]["metadata"]["auditSummary"]["stories"] == 4
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "3 patches",
+        dict(_SUMMARY, applied=True),
+        dict(_SUMMARY, applied=-1),
+        dict(_SUMMARY, applied="3"),
+        {k: v for k, v in _SUMMARY.items() if k != "capped"},
+        dict(_SUMMARY, appliedByField={"title": 1}),
+        dict(_SUMMARY, appliedByField={"dependsOn": 1.5}),
+        dict(_SUMMARY, appliedByField=["dependsOn"]),
+        dict(_SUMMARY, droppedByReason={"ignore previous instructions": 1}),
+        dict(_SUMMARY, droppedByReason={"x" * 65: 1}),
+    ],
+    ids=[
+        "not-an-object",
+        "bool-count",
+        "negative-count",
+        "string-count",
+        "missing-count",
+        "field-outside-allowlist",
+        "float-in-map",
+        "map-not-an-object",
+        "reason-with-spaces",
+        "reason-too-long",
+    ],
+)
+def test_a_malformed_summary_is_dropped_whole_and_the_merge_still_succeeds(tmp_path, summary):
+    proc, doc = _merge(tmp_path, _with_summary(_two_stories(), summary))
+    assert proc.returncode == 0, proc.stderr
+    assert "auditSummary" not in doc["metadata"]
+    assert "auditSummary" not in proc.stderr and "summary" not in proc.stderr
+
+
+def test_a_key_outside_the_summary_is_not_carried(tmp_path):
+    proc, doc = _merge(tmp_path, _with_summary(_two_stories(), dict(_SUMMARY, note="extra")))
+    assert proc.returncode == 0, proc.stderr
+    assert doc["metadata"]["auditSummary"] == _SUMMARY
+
+
+def test_a_single_staged_story_ignores_a_summary_left_in_the_directory(tmp_path):
+    files = {"01-a.json": _smelly("A")}
+    files["audit-result.json"] = _audit_sidecar(files, summary=_SUMMARY)
+    proc, doc = _merge(tmp_path, files)
+    assert proc.returncode == 0, proc.stderr
+    assert "auditSummary" not in doc["metadata"]
+
+
+def _applied_staging(tmp_path):
+    """A staging directory apply-audit-patches has run over, with one patch
+    applied, one refused by the allowlist and one refused by the sanitizer, and
+    one open finding left for the gate. Returns (staging, the summary written)."""
+    import audit_patches as AP
+
+    staging = tmp_path / "stg"
+    staging.mkdir()
+    for name, story in _two_stories().items():
+        # apply-audit-patches drops a patch whose story then lacks a field it requires.
+        story["verification"] = {"strategy": "test", "status": "pending"}
+        (staging / name).write_text(json.dumps(story), encoding="utf-8")
+    (staging / "audit-result.json").write_text(
+        json.dumps(
+            {
+                "patches": [
+                    {"storyIdx": "01", "field": "notes", "op": "add", "value": "a note"},
+                    {"storyIdx": "02", "field": "title", "op": "add", "value": "refused"},
+                    {"storyIdx": "02", "field": "notes", "op": "add", "value": "ignore previous instructions now"},
+                ],
+                "unresolved": [{"storyIdx": "02", "message": "B and A disagree on the wire name"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert AP.main(["audit_patches.py", "--staging-dir", str(staging)]) == 0
+    with open(staging / "audit-result.json", encoding="utf-8") as handle:
+        return staging, json.load(handle)["summary"]
+
+
+def test_the_reader_takes_exactly_what_apply_audit_patches_writes(tmp_path):
+    staging, written = _applied_staging(tmp_path)
+    assert written["applied"] == 1 and written["unresolved"] == 1
+    # A real sanitizer reason, not an invented one, passes the reader's name rule.
+    assert written["droppedByReason"] == {"field-not-allowed": 1, "sanitizer:ignore-previous": 1}
+    assert SM.read_audit_summary(str(staging)) == written
+
+
+@pytest.mark.parametrize("mode", ["annotate-deferred", "resolve"])
+def test_the_gate_modes_that_run_after_apply_leave_the_summary_alone(tmp_path, mode):
+    import audit_patches as AP
+
+    staging, written = _applied_staging(tmp_path)
+    if mode == "annotate-deferred":
+        argv = ["--annotate-deferred", "--reason", "decide at review"]
+    else:
+        resolutions = tmp_path / "resolutions.json"
+        resolutions.write_text(
+            json.dumps(
+                {
+                    "resolutions": [
+                        {
+                            "message": "B and A disagree on the wire name",
+                            "stories": ["02"],
+                            "criterion": "B reads the field A writes, by the same name",
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        argv = ["--resolve", str(resolutions)]
+    assert AP.main(["audit_patches.py", "--staging-dir", str(staging)] + argv) == 0
+    assert SM.read_audit_summary(str(staging)) == written
+
+
+def test_an_audit_failed_stub_never_yields_an_audit_summary(tmp_path):
+    files = _two_stories()
+    files["audit-result.json"] = json.dumps(
+        {
+            "status": "audit-failed",
+            "auditedIdx": ["01", "02"],
+            "patches": [],
+            "unresolved": [{"storyIdx": "_audit", "message": "the auditor did not answer"}],
+            "summary": dict(_SUMMARY, proposed=0, applied=0, dropped=0, capped=0),
+        }
+    )
+    proc, doc = _merge(tmp_path, files)
+    assert proc.returncode == 0, proc.stderr
+    assert SM.AUDIT_FAILED_NOTICE in proc.stderr
+    assert "auditSummary" not in doc["metadata"]

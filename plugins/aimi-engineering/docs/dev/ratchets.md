@@ -1,6 +1,6 @@
 # Content Ratchets
 
-Plugin development notes, moved out of `plugins/aimi-engineering/CLAUDE.md` so that file loads whole. Read this when you change `test-artifact-language.sh`, `test-spec-section-contract.sh` or their baselines.
+Plugin development notes, moved out of `plugins/aimi-engineering/CLAUDE.md` so that file loads whole. Read this when you change `test-artifact-language.sh`, `test-spec-section-contract.sh`, `scripts/tests/test_choice_wording.py` or their baselines.
 
 ## Artifact Language Ratchet
 
@@ -25,3 +25,19 @@ Standalone like `test-command-blocks.sh` and `test-command-size.sh`: absent from
 **`spec-section-contract-baseline.txt` carries two kinds of tab-separated line** — `contract-path` (declared once, naming the file every citation is checked against) and `exempt` (a `<relpath>#<citation>` pair the corpus scan derives but the contract genuinely should not enumerate). `exempt` REQUIRES a `#`-prefixed one-line reason, the same per-line-reason shape `command-blocks-baseline.txt` and `artifact-language-baseline.txt` already use — and the same file is a ratchet in **both** directions, the rule `command-size-baseline.txt` states for its own byte budgets: an `exempt` entry naming a (file, citation) pair whose citation string no longer appears in that file, or that the contract now enumerates, fails as stale.
 
 Standalone like `test-command-blocks.sh`, `test-command-size.sh` and `test-artifact-language.sh`: absent from `test-aimi-cli.sh`'s `PARTS` array, contributing nothing to its `EXPECTED_ASSERTIONS`.
+
+## Choice Sites Ratchet
+
+`commands/references/user-communication.md` § Impact-First Choices states, once, how the plugin asks a fixed question: a fenced `choice` block that opens with what changes for the reader, recommends one option and gives each option's cost and how to undo it. Stating it once does not reach a question added after the fact, so `scripts/tests/test_choice_wording.py` reads the three command routers and their `references/` files on every run and refuses to be green while any line naming `AskUserQuestion` is neither followed by a `choice` block nor counted in `scripts/choice-sites-baseline.txt`. The block grammar, the `Internal Terms` table and the `Allowed words:` line live in `user-communication.md` (§ The choice Block, `#### Internal Terms`); this section does not restate them. See root `CLAUDE.md` § Testing for when to run the module.
+
+**The coverage rule is read from the tree, never from a list.** A mention is a line holding the whole word `AskUserQuestion`, counted once per line. It is covered when a fence whose info string is `choice`, `choice consent` or `choice edit` opens after it and before the next mention or the next heading outside a fence; every other mention is uncovered. The text is read only through `plan_text.py`, `brainstorm_text.py` and `execute_text.py`, each with its own fence rules, so a `#` inside a fence is not a heading.
+
+**`choice-sites-baseline.txt` carries one kind of tab-separated line, `<path> <kind> <count> # <reason>`, and the kind is one of two.** `runtime` is a question composed at run time from research, spec text or a list found while running: its options or its text do not exist in the file, so no test can read them. `mention` is a skip statement, a cross-reference, frontmatter or a request with no options: the word appears but no choice is asked. A third kind, `pending` (a fixed-text question waiting for a rewrite), existed while the questions were being rewritten and is now refused: a fixed-text question is rewritten as a `choice` block, never re-filed as `runtime` to make the list pass, and `test_pending_kind_is_refused` pins that. `count` is a positive integer of uncovered lines; a file whose mentions are of different kinds is split across rows, and a row's `#` reason is required and non-empty.
+
+**The list is a ratchet in both directions**, the rule `command-size-baseline.txt` states for its own byte budgets. A file with more uncovered mentions than its rows count fails as untracked, naming the lines; a row counting more than the file has uncovered fails as stale and says to lower it; a row naming a file outside the three routers' corpus fails. A new question can therefore only arrive as a `choice` block or as a row someone reviews, and a removed one cannot leave a stale row behind.
+
+**The story that adds or removes a question updates the list**, in the same commit, changing only the rows of the files it rewrites and stating each count change relative to the row it found. It never re-files a row of another file.
+
+Not in scope of this check: the text of a `runtime` question, which no test reads, and the model and install-recipe pickers outside the three routers' corpus. Both are listed as known gaps in the release that introduced the check.
+
+Runs inside the `scripts/tests/` pytest command and contributes nothing to `test-aimi-cli.sh`'s `PARTS` array or its `EXPECTED_ASSERTIONS`.

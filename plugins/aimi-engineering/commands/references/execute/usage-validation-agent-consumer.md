@@ -93,7 +93,15 @@ A `usage-agent-sweep: failed` line makes that round's agent-consumer outcome `to
 
 Once, after the r0 agent verdict, when its `channel` is not null and the project records no `agentChannel`: run the block with `USAGE_CHANNEL_STEP=check`; only `usage-agent-channel: ask` asks.
 
-- **`picker`:** one `Use **AskUserQuestion**` call showing the sanitized channel. **A. Confirm and record** (the default); **B. Correct** (typed): run r0 again with the corrected channel as `CHANNEL`, not a fix round, and record what the repeat reports without asking again; **C. Do not record**.
+- **`picker`:** one `Use **AskUserQuestion**` call showing the sanitized channel. **A** (the default) confirms and records it. **B** is typed: run r0 again with the corrected channel as `CHANNEL`, not a fix round, and record what the repeat reports without asking again. **C** records nothing.
+  ```choice
+  What changes for you: the check reached the agent tool through the channel shown, and your answer decides whether later runs of this project reuse that channel or ask again.
+  Is this the right channel to reach the tool?
+  Options:
+  A — Confirm and record (Recommended) — It is the channel the check just used, so later runs reuse it without asking. If wrong, later runs keep a channel that does not fit and do not ask again until the saved entry is removed.
+  B — Correct the channel — Runs the first check once more with the channel you type, not as a fix, and saves what that repeat reports. If wrong, you wait for one extra check and nothing else changes.
+  C — Do not record — Uses the channel for this run only and saves nothing. If wrong, the next run asks this question again.
+  ```
 - **`agent`:** nothing is asked or recorded; log `agent-mode: usage-agent-channel used for this run only`.
 
 Recording is `USAGE_CHANNEL_STEP=record`. It takes transport, entry and stateRead from the verdict channel, which holds no store or env, and restates the store and env a stored channel already has, so a confirmed channel never sets or drops one the person did not record. `--agent-only` keeps the rest of the recipe (a web `serve`). A refused record prints `usage-agent-channel: not-recorded` with the reason and changes no outcome.

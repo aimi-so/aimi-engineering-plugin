@@ -559,3 +559,30 @@ def test_usage_env_status_joins_the_login_url_and_judges_every_origin(lay):
     st = lay.js("usage-env-status", "--run", "run-o")
     assert st["originsRefused"] and "http://127.0.0.2:%d" % port in st["originsRefused"]
     assert lay.js("usage-env-status", "--run", "never")["origins"] == []
+
+
+@needs_tools
+def test_codex_registered_worktree_lifecycle(lay, tmp_path):
+    home = tmp_path / "codex"
+    lay.env.update(AIMI_HOST="codex", CODEX_HOME=str(home))
+    wt = home / "worktrees" / "phase 33" / os.path.basename(lay.root)
+    lay.git("worktree", "add", "-q", "-b", "feat/phase-33", str(wt))
+    (wt / "index.html").write_text("external checkout")
+    port = free_port()
+    lay.record(setup=["touch from-setup"], serve=lay.serve_cmd(port), port=port,
+               ready="/index.html", cleanup=["touch from-cleanup"])
+    out = lay.up("external", ".=feat/phase-33")
+    assert out.returncode == 0, out.stderr
+    result = lay.wait("external")
+    assert result["status"] == "ready", result
+    assert (wt / "from-setup").is_file()
+    assert not os.path.exists(os.path.join(lay.root, "from-setup"))
+    manager = os.path.join(SCRIPTS, "../skills/git-worktree/scripts/worktree-manager.sh")
+    url = subprocess.check_output(
+        ["bash", manager, "serve", "url", "feat/phase-33", "/wizard"],
+        env=lay.env, cwd=lay.root, text=True,
+    )
+    assert json.loads(url)["url"] == "http://127.0.0.1:%d/wizard" % port
+    down = lay.js("usage-env-down", "--run", "external")
+    assert down["stopped"] == 1 and down["cleanupFailed"] == 0
+    assert (wt / "from-cleanup").is_file()

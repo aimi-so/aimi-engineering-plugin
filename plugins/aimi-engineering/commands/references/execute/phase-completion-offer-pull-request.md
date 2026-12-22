@@ -86,12 +86,13 @@ Ask for a given repository **only** when `INTERACTIVE_MODE` is `picker` AND that
 
 **When `INTERACTIVE_MODE=picker` and a line's `.decision == "ask"`:** Use **AskUserQuestion** once for that repository, naming it so a multi-repo run's separate prompts stay distinguishable — the same discipline the per-repo `resolve-base-branch` picker above follows:
 
-```
+```choice
+What changes for you: the account you pick authors the pull request and every other write to [host] for [project_path].
 Which account should author the pull request for [project_path] on [host]?
-
-A — Always use the active account ([activeAccount])
-B — [the divergence candidate]
-C/D/E — [further logged-in accounts, in the order .accounts lists them]
+Options:
+A — Always use the active account (Recommended) — Keeps every write on [activeAccount], which is what an unattended run does, and this repository is not asked again. If wrong, pull requests are authored by [activeAccount] instead of your git identity.
+B — Use [the divergence candidate] — Records that login for [project_path], so its writes are authored by it. If wrong, they are authored by the wrong person until the saved answer is changed.
+C/D/E — Use [further logged-in accounts, in the order .accounts lists them] — Records that login for [project_path] the same way as the option above.
 Other — Enter a different account login
 ```
 
@@ -148,12 +149,13 @@ echo "$INTERACTIVE_MODE"
 
 **When `INTERACTIVE_MODE=picker`:** Use **AskUserQuestion** exactly once for the whole phase, with three options:
 
-```
+```choice consent
+What changes for you: pushing sends the commits of [PHASE_BRANCH] to origin, where other people and CI can see them, and a pull request asks others to review them; nothing is published unless you choose it.
 Phase [PHASE_ID] ([PHASE_SLUG]) is complete on [PHASE_BRANCH]. Publish this phase's work now?
-
-A — Push and open the pull request
-B — Push only — no pull request yet
-C — Neither — publish later with /aimi:open-pr
+Options:
+A — Push and open pull request — Pushes [PHASE_BRANCH] to origin and opens a pull request for it in each repository with work. If wrong, unfinished work is visible and under review; closing the pull request and deleting the branch on origin takes it back.
+B — Push only — Pushes [PHASE_BRANCH] to origin and opens no pull request yet. If wrong, unfinished work is visible on origin; deleting the branch there takes it back.
+C — Neither — Nothing is pushed and no pull request is opened; publish later with /aimi:open-pr. If wrong, the work stays unpublished until you do.
 ```
 
 Each option sets exactly one value of `PHASE_PUBLISH`, the single variable the loop below reads: **option A** sets `pr`, **option B** sets `push`, **option C** sets `none`. Option C is the escape hatch and is therefore last, per `commands/references/interactivity.md`'s Option Format. Anything that is not an explicit A or B — a dismissed prompt, an unparseable answer, no answer at all — is `none`: silence is not approval. Write the question and its option text in whatever language the person is writing in, never a hardcoded one (`commands/references/user-communication.md`'s Adaptive Language Rule).

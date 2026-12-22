@@ -67,6 +67,27 @@ find_aimi_root() {
   # the real run measures the worktree -- a probe that reports on a different
   # tree than the check it is probing is worse than no probe.
   AIMI_INVOCATION_DIR="$dir"
+  if [ "${AIMI_HOST:-}" = codex ] && [ -n "${AIMI_ROOT:-}" ]; then
+    case "${1:-}" in
+      get-story-context|verify-probe)
+        local worker_file worker_args=() worker_root
+        _parse_positional_tasks_file worker_file worker_args "${@:2}"
+        if [[ "$worker_file" = /* ]]; then
+          if [[ "$AIMI_ROOT" != /* || ! -d "$AIMI_ROOT/.aimi" ]]; then
+            echo "Error: expected an absolute AIMI_ROOT containing .aimi" >&2
+            return 1
+          fi
+          worker_root=$(cd -P "$AIMI_ROOT" && pwd -P) || return 1
+          worker_file=$(resolve_path "$worker_file") || return 1
+          if [[ "$worker_file" != "$worker_root/.aimi/tasks/"* || ! -f "$worker_file" ]]; then
+            echo "Error: Codex story tasks file must resolve under AIMI_ROOT/.aimi/tasks" >&2
+            return 1
+          fi
+          dir="$worker_root"
+        fi
+        ;;
+    esac
+  fi
   while true; do
     if [ -d "$dir/.aimi" ]; then
       cd "$dir"
@@ -114,8 +135,8 @@ find_aimi_root() {
 # Only the values of the flags in _PATH_ARG_FLAGS are candidates, plus the
 # bare positional arguments of the verbs in _PATH_ARG_POSITIONAL_VERBS (never
 # the value of a flag); a story id, a reason or a branch name is never touched.
-_PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve --workdir --env-file "
-_PATH_ARG_POSITIONAL_VERBS=" archive-task research-lookup extract-sections extract-prototype-sections index-prototype-anchors measure-command-file inspect-prototype-kit import-prototype-kit "
+_PATH_ARG_FLAGS=" --tasks-file --file --staging-dir --outline --result --output --old --new --input --tasks --spec --prototype --phase-dir --root --bundle --from --to --previous-file --review --dir --brainstorm-path --required-file --evidence-dir --resolve --workdir --env-file --path "
+_PATH_ARG_POSITIONAL_VERBS=" archive-task research-lookup research-oq-check extract-sections extract-prototype-sections index-prototype-anchors measure-command-file inspect-prototype-kit import-prototype-kit "
 _rebase_invocation_relative_args() {
   local verb="$1"; shift
   local prev="" arg candidate
@@ -255,7 +276,7 @@ _lock() {
         attempts=0
       fi
     done
-    trap "rmdir '$lockdir' 2>/dev/null" EXIT
+    trap "$(printf 'rmdir -- %q 2>/dev/null' "$lockdir")" EXIT
   fi
 }
 
@@ -862,6 +883,16 @@ _aimi_models_config_path() {
   printf '%s\n' "$aimi_dir/models.json"
 }
 
+_aimi_models_host() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    printf 'codex\n'
+  elif _is_claude_code_host; then
+    printf 'claudeCode\n'
+  else
+    printf 'opencode\n'
+  fi
+}
+
 # Return the path to the models first-run prompt marker file for the active host.
 # The marker is per-host: `models-prompt-seen-claudeCode` or `models-prompt-seen-opencode`.
 # This lets a user dismiss the prompt independently on each host — picking
@@ -869,11 +900,7 @@ _aimi_models_config_path() {
 # The legacy global `models-prompt-seen` file (no host suffix) is no longer read.
 _aimi_models_prompt_marker_path() {
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
   local aimi_dir
   aimi_dir=$(_aimi_config_dir)
   printf '%s\n' "$aimi_dir/models-prompt-seen-$host"
@@ -999,9 +1026,11 @@ write_aimi_models_config() {
     return 1
   fi
   local tmp_file
-  tmp_file=$(mktemp "${config_file}.XXXXXX")
-  chmod 0600 "$tmp_file"
-  printf '%s\n' "$json_content" > "$tmp_file"
+  tmp_file=$(mktemp "${config_file}.XXXXXX") || return 1
+  if ! chmod 0600 "$tmp_file" || ! printf '%s\n' "$json_content" > "$tmp_file"; then
+    rm -f "$tmp_file"
+    return 1
+  fi
   if ! mv "$tmp_file" "$config_file"; then
     rm -f "$tmp_file" 2>/dev/null
     echo "Error: write_aimi_models_config: mv failed for $config_file" >&2
@@ -1010,6 +1039,17 @@ write_aimi_models_config() {
 }
 
 # Atomically write the CLI path to the global cache file
+_write_cache_pointer() {
+  local cache_file="$1" path="$2" tmp_file
+  tmp_file=$(mktemp "${cache_file}.XXXXXX") || return 1
+  if ! printf '%s\n' "$path" > "$tmp_file" ||
+     ! chmod 0600 "$tmp_file" ||
+     ! mv "$tmp_file" "$cache_file"; then
+    rm -f -- "$tmp_file"
+    return 1
+  fi
+}
+
 # Usage: write_global_cli_cache "/path/to/aimi-cli.sh"
 # Never persists an ephemeral git-worktree copy: a path under a `.worktrees/`
 # segment is invoked from a throwaway checkout (e.g. test-aimi-cli.sh running
@@ -1053,11 +1093,7 @@ write_global_cli_cache() {
     echo "Error: write_global_cli_cache: cannot create directory: $cache_dir" >&2
     return 1
   fi
-  local tmp_file
-  tmp_file=$(mktemp "${cache_file}.XXXXXX")
-  printf '%s\n' "$path" > "$tmp_file"
-  chmod 0600 "$tmp_file"
-  mv "$tmp_file" "$cache_file"
+  _write_cache_pointer "$cache_file" "$path"
 }
 
 # _validate_directory_source_identity: admit a cached path only when it is
@@ -1227,11 +1263,7 @@ write_global_worktree_cache() {
     echo "Error: write_global_worktree_cache: cannot create directory: $cache_dir" >&2
     return 1
   fi
-  local tmp_file
-  tmp_file=$(mktemp "${cache_file}.XXXXXX")
-  printf '%s\n' "$path" > "$tmp_file"
-  chmod 0600 "$tmp_file"
-  mv "$tmp_file" "$cache_file"
+  _write_cache_pointer "$cache_file" "$path"
 }
 
 # _validate_cached_worktree_path: run a worktree path through the whitelist case statement
@@ -1583,7 +1615,9 @@ cmd_init_session() {
   local self_path
   self_path=$(resolve_path "$0")
   write_state "cli-path" "$self_path"
-  write_global_cli_cache "$self_path"
+  if [ "${AIMI_HOST:-}" != codex ]; then
+    write_global_cli_cache "$self_path"
+  fi
 
   # ---- the seam. Above: WHERE THIS SCRIPT IS. Below: WHAT THE DOCUMENT SAYS.
   # The three lines above never cross into tasks.py and never will: inside it
@@ -2659,7 +2693,8 @@ cmd_remove_story() {
 # verification.status a caller should reach for instead of a raw update-field
 # write, because it demands --reason for a skipped verdict and refuses it for
 # passed/failed, in one locked crossing.
-# Usage: set-verification <id> <passed|failed|skipped> --reason <text> [--tasks-file <path>]
+# Usage: set-verification <id> <passed|failed> [--tasks-file <path>]
+#        set-verification <id> skipped --reason <text> [--tasks-file <path>]
 cmd_set_verification() {
   local tasks_file positional=() reason="" remaining=()
   local args=("$@")
@@ -2678,7 +2713,8 @@ cmd_set_verification() {
   local status="${positional[1]:-}"
 
   if [ -z "$story_id" ] || [ -z "$status" ]; then
-    echo "Usage: aimi-cli.sh set-verification <story-id> <passed|failed|skipped> --reason <text> [--tasks-file <path>]" >&2
+    echo "Usage: aimi-cli.sh set-verification <story-id> <passed|failed> [--tasks-file <path>]" >&2
+    echo "       aimi-cli.sh set-verification <story-id> skipped --reason <text> [--tasks-file <path>]" >&2
     echo "  --reason is required when <status> is skipped, and refused for passed/failed." >&2
     exit 1
   fi
@@ -11380,6 +11416,10 @@ _normalize_model_id() {
 # available" and preserve the existing fail-safe: the configured value is used
 # as-is rather than refused against a set nobody could produce.
 _host_valid_models() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    python3 "$_AIMI_SCRIPT_DIR/codex-models.py" ids || true
+    return 0
+  fi
   if _is_claude_code_host; then
     printf 'opus\nsonnet\nhaiku\n'
     return 0
@@ -11420,6 +11460,10 @@ _host_valid_models() {
 # _oc_models_cache_path, whose entries hold the plain id list. Bounded by
 # timeout or gtimeout when the host has one. Reused by effort-options.
 _oc_variant_catalog() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    python3 "$_AIMI_SCRIPT_DIR/codex-models.py"
+    return
+  fi
   command -v opencode >/dev/null 2>&1 || return 0
   local _bound="" _help _out
   if command -v timeout >/dev/null 2>&1; then
@@ -11542,11 +11586,7 @@ cmd_resolve_models() {
 
   # Determine host key
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
 
   # The host's valid set — Claude Code's three aliases, or OpenCode's
   # `opencode models` output — plus the two host-shaped literals its warnings
@@ -11565,6 +11605,7 @@ cmd_resolve_models() {
     _host_qualifier="must be exactly opus, sonnet, or haiku; "
   else
     _host_name="OpenCode"
+    [ "$host" != "codex" ] || _host_name="Codex"
     _host_qualifier=""
   fi
 
@@ -11613,11 +11654,7 @@ cmd_resolve_efforts() {
   fi
 
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
 
   if ! _models_python3_or_degrade resolve-efforts all-inherit; then
     printf '%s\n' "$_fallback"
@@ -11663,7 +11700,7 @@ cmd_effort_options() {
   fi
 
   if [ "$_have_model" = "0" ]; then
-    echo "Error: effort-options: --model <id> is required on OpenCode" >&2
+    echo "Error: effort-options: --model <id> is required on $([ "${AIMI_HOST:-}" = codex ] && printf Codex || printf OpenCode)" >&2
     return 1
   fi
   if [ "$_model" = "inherit" ]; then
@@ -11677,7 +11714,7 @@ cmd_effort_options() {
   fi
 
   local _catalog
-  _catalog=$(_oc_variant_catalog) || _catalog=""
+  _catalog=$(AIMI_CODEX_CATALOG_FALLBACK=1 _oc_variant_catalog) || _catalog=""
   printf '%s' "$_catalog" | python3 "$(_aimi_models_py)" effort-options --model "$_model"
 }
 
@@ -11711,11 +11748,7 @@ cmd_get_current_models() {
   fi
 
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
 
   if ! _models_python3_or_degrade get-current-models all-null; then
     printf '%s\n' "$_fallback"
@@ -11761,9 +11794,13 @@ cmd_list_models() {
   fi
 
   local _models_list
-  _models_list=$(_host_valid_models)
+  _models_list=$(AIMI_CODEX_CATALOG_FALLBACK=1 _host_valid_models)
 
   if [ -z "${_models_list:-}" ]; then
+    if [ "${AIMI_HOST:-}" = "codex" ]; then
+      printf '[]\n'
+      return 0
+    fi
     echo "Warning: list-models: opencode binary not found or returned no models; using built-in Anthropic model list." >&2
     _models_list="anthropic/claude-haiku-4-5
 anthropic/claude-sonnet-4-6
@@ -11865,11 +11902,7 @@ cmd_detect_models() {
 
   # ---- Determine host key for models table ----------------------------------
   local _host_key
-  if _is_claude_code_host; then
-    _host_key="claudeCode"
-  else
-    _host_key="opencode"
-  fi
+  _host_key=$(_aimi_models_host)
 
   # The five values the document gets, however they were arrived at. Both modes
   # fill these in and then STOP: the read, the merge, the write and the two
@@ -11899,13 +11932,20 @@ cmd_detect_models() {
     #     path as the "all five must be provided" check directly above.
     local _flag_valid_set _flag_host_name
     _flag_valid_set=$(_host_valid_models)
-    if _is_claude_code_host; then _flag_host_name="Claude Code"; else _flag_host_name="OpenCode"; fi
+    case "$_host_key" in
+      codex) _flag_host_name="Codex" ;;
+      claudeCode) _flag_host_name="Claude Code" ;;
+      opencode) _flag_host_name="OpenCode" ;;
+    esac
 
     _check_flag_model() {
       local _cat="$1" _raw="$2"
       if ! _normalize_model_id "$_raw" >/dev/null; then
         echo "Error: detect-models: --$_cat value is whitespace only, which is not a model id" >&2
         exit 1
+      fi
+      if [ "$_host_key" = "codex" ] && [ "$_MODEL_ID_NORMALIZED" = "inherit" ]; then
+        return 0
       fi
       if ! _model_id_valid_for_host "$_MODEL_ID_NORMALIZED" "$_flag_valid_set"; then
         echo "Warning: detect-models: model '$_MODEL_ID_NORMALIZED' is not valid for $_flag_host_name host (category: $_cat); writing it anyway — resolve-models will fall back to inherit when it reads this file" >&2
@@ -11917,6 +11957,9 @@ cmd_detect_models() {
     _check_flag_model design   "$_flag_design";   _model_design="$_MODEL_ID_NORMALIZED"
     _check_flag_model workflow "$_flag_workflow"; _model_workflow="$_MODEL_ID_NORMALIZED"
     _check_flag_model executor "$_flag_executor"; _model_executor="$_MODEL_ID_NORMALIZED"
+  elif [ "$_host_key" = "codex" ]; then
+    echo "Error: detect-models: provide all five category flags on Codex" >&2
+    return 1
   else
     # ---- Available model sets per host --------------------------------------
     local _available_models
@@ -12037,7 +12080,7 @@ anthropic/claude-opus-4-7"
   # because argv is too small for ~60 KB; an unavailable catalog is simply no
   # file. Claude Code never reaches this.
   _DETECT_CATALOG_FILE=""
-  if ! _is_claude_code_host; then
+  if [ "$_host_key" != "claudeCode" ]; then
     local _want_catalog=0
     [ "$_effort_active" = "1" ] && _want_catalog=1
     case "$_existing_json" in *efforts*) _want_catalog=1 ;; esac
@@ -12052,24 +12095,32 @@ anthropic/claude-opus-4-7"
     fi
   fi
 
-  local _models_json
-  _models_json=$(printf '%s' "$_existing_json" | python3 "$(_aimi_models_py)" detect \
-    --host-key "$_host_key" \
-    --research "$_model_research" \
-    --review   "$_model_review" \
-    --design   "$_model_design" \
-    --workflow "$_model_workflow" \
-    --executor "$_model_executor" \
-    ${_DETECT_CATALOG_FILE:+--catalog-file "$_DETECT_CATALOG_FILE"} \
-    ${_effort_args[@]+"${_effort_args[@]}"})
-
-  # ---- Atomic write ---------------------------------------------------------
-  write_aimi_models_config "$_models_json"
-
-  local _config_path
+  local _models_json _config_path _config_dir
   _config_path=$(_aimi_models_config_path)
+  _config_dir=$(dirname "$_config_path")
+  mkdir -p "$_config_dir" || return 1
+  _models_json=$(
+    (
+      _lock "${_config_path}.lock" || exit "$?"
+      _existing_json=$(read_aimi_models_config) || _existing_json=""
+      local _merged
+      _merged=$(printf '%s' "$_existing_json" | python3 "$(_aimi_models_py)" detect \
+        --host-key "$_host_key" \
+        --research "$_model_research" \
+        --review   "$_model_review" \
+        --design   "$_model_design" \
+        --workflow "$_model_workflow" \
+        --executor "$_model_executor" \
+        ${_DETECT_CATALOG_FILE:+--catalog-file "$_DETECT_CATALOG_FILE"} \
+        ${_effort_args[@]+"${_effort_args[@]}"}) || exit "$?"
+      write_aimi_models_config "$_merged" || exit "$?"
+      printf '%s\n' "$_merged"
+    ) 200<"$_config_dir"
+  ) || return "$?"
   printf 'detect-models: wrote %s table to %s\n' "$_host_key" "$_config_path" >&2
-  printf 'detect-models: re-run on the other host to populate both claudeCode and opencode tables\n' >&2
+  if [ "$_host_key" != "codex" ]; then
+    printf 'detect-models: re-run on the other host to populate both claudeCode and opencode tables\n' >&2
+  fi
   printf '%s\n' "$_models_json"
 }
 
@@ -12648,11 +12699,7 @@ cmd_models_prompt_check() {
   fi
 
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
 
   if ! _models_python3_or_degrade models-prompt-check prompt; then
     echo "prompt"
@@ -13239,9 +13286,12 @@ cmd_clear_state() {
 # one. All three shapes are recorded in golden_from_jq.json's ver-* cases as
 # they were.
 cmd_version() {
-  local script_path plugin_json version
-  script_path="${BASH_SOURCE[0]:-$0}"
-  plugin_json="$(cd "$(dirname "$script_path")/.." && pwd)/.claude-plugin/plugin.json"
+  local plugin_root plugin_json version
+  plugin_root="$(dirname "$_AIMI_SCRIPT_DIR")"
+  plugin_json="$plugin_root/.claude-plugin/plugin.json"
+  if [ "${AIMI_HOST:-}" = "codex" ] && [ -f "$plugin_root/.codex-plugin/plugin.json" ]; then
+    plugin_json="$plugin_root/.codex-plugin/plugin.json"
+  fi
   if [ ! -f "$plugin_json" ]; then
     echo "Error: plugin.json not found" >&2
     exit 1
@@ -13495,6 +13545,13 @@ _check_version_emit() {
 # global cli-path pointer against the same latest path
 # Flags: --quiet (suppress stderr), --fix (auto-fix stale detection)
 cmd_check_version() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    local version
+    version=$(cmd_version) || return 1
+    jq -n --arg path "$_AIMI_SCRIPT_DIR/aimi-cli.sh" --arg version "$version" \
+      '{status:"ok",path:$path,version:$version,message:"managed by the Codex marketplace"}'
+    return
+  fi
   local quiet=false fix=false
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -13683,6 +13740,10 @@ cmd_check_version() {
 # Scans <config_dir>/plugins/cache/*/aimi-engineering/*/ for version dirs
 # Outputs JSON {"removed":<count>,"kept":"<version>"} to stdout
 cmd_cleanup_versions() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    printf '{"removed":0,"skipped":true,"message":"Codex manages plugin versions"}\n'
+    return 0
+  fi
   # When AIMI_PLUGIN_DIR is set and NOT inside Claude Code, the converter manages the lifecycle
   local plugin_dir
   plugin_dir=$(_validate_plugin_dir)
@@ -13825,6 +13886,13 @@ cmd_cleanup_versions() {
 #
 # Exit codes: 0 for ok/already_current/not_found, 1 for error
 cmd_prime_cache() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    local version
+    version=$(cmd_version) || return 1
+    jq -n --arg path "$_AIMI_SCRIPT_DIR/aimi-cli.sh" --arg version "$version" \
+      '{status:"already_current",path:$path,host:"codex",version:$version,message:"using the current Codex plugin install"}'
+    return
+  fi
   local host_label
   local resolved_path=""
   # Which of the two Claude Code sources answered resolved_path: "cache" (the
@@ -15708,6 +15776,68 @@ cmd_research_figures() {
      + (if ($unrec | length) > 0 then {unrecorded: $unrec} else {} end)'
 }
 
+# research-oq-check: check each research doubt against its cited file or the code
+# Usage: aimi-cli.sh research-oq-check <research-file>
+#
+# A READ: nothing is written. The `## Open Questions` section of one research
+# file is read (format: commands/references/research-open-questions.md) and each
+# doubt that names an identifier and a cited file is checked against that file,
+# then against the project, in one crossing into research_oq.py. The research
+# file is an ARGUMENT, so validate_path_in_project confines it here before
+# python3 starts; the cited paths come out of the document and are confined
+# inside the module with tasks.confined_spec_path.
+#
+# Without python3 the verb DEGRADES instead of refusing, and never calls
+# check_python3: it prints `checked: false` with no entries and one stderr line,
+# exit 0, so a caller reads every doubt of the file as not checkable. That is
+# the same reader shape as _models_python3_or_degrade, and for the same reason:
+# an exit 1 here would stop /aimi:plan and /aimi:brainstorm at a step whose
+# honest fallback is "ask the user", which is what an unchecked doubt gets.
+cmd_research_oq_check() {
+  local file_path=""
+  local usage="Usage: aimi-cli.sh research-oq-check <research-file>"
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -*)
+        echo "$usage" >&2
+        exit 1
+        ;;
+      *)
+        if [ -n "$file_path" ]; then
+          echo "Error: research-oq-check: one path at a time (unexpected: $1)" >&2
+          echo "$usage" >&2
+          exit 1
+        fi
+        file_path="$1"
+        shift
+        ;;
+    esac
+  done
+
+  if [ -z "$file_path" ]; then
+    echo "$usage" >&2
+    exit 1
+  fi
+
+  # Confinement FIRST, before the path is stat'd or opened: it arrived as a CLI
+  # ARGUMENT, so validate_path_in_project is the sole authority over it.
+  validate_path_in_project "$file_path"
+
+  if [ ! -f "$file_path" ]; then
+    echo "Error: research-oq-check: File not found: $file_path" >&2
+    exit 1
+  fi
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "Warning: research-oq-check: python3 is required to check research doubts and was not found; nothing was settled." >&2
+    jq -cn --arg file "$file_path" '{file: $file, checked: false, entries: []}'
+    return 0
+  fi
+
+  python3 "$(_aimi_script_py research_oq.py)" --file "$file_path" --project-root "$PROJECT_ROOT"
+}
+
 # ============================================================================
 # story-merge: Consolidate staging files into a validated tasks.json
 # Usage: aimi-cli.sh story-merge --staging-dir <dir> --output <path>
@@ -15947,6 +16077,15 @@ cmd_story_merge() {
     --split "$split_mode"
     --branch-regex "$_ROADMAP_BRANCH_REGEX"
   )
+  # The root's git-ness, always sent: a non-git root whose plan names one
+  # repository gets one tasks file rather than a frontend/backend pair, and
+  # story_merge.py never calls git, so bash answers it here with the one
+  # predicate every planning verb shares.
+  if _root_is_git; then
+    sm_args+=(--root-is-git true)
+  else
+    sm_args+=(--root-is-git false)
+  fi
   if [ "$agent_mode" = true ]; then
     sm_args+=(--agent-mode)
   fi
@@ -16088,7 +16227,7 @@ cmd_apply_audit_patches() {
 
 # ============================================================================
 # validate-staging: report staged stories that cannot be merged as written
-# Usage: aimi-cli.sh validate-staging --staging-dir <dir> [--outline <path>]
+# Usage: aimi-cli.sh validate-staging --staging-dir <dir> [--outline <path>] [--prototype-path <path>]...
 # ============================================================================
 #
 # Modelled on cmd_apply_audit_patches: no tasks file and so no lock. Bash keeps
@@ -16099,12 +16238,13 @@ cmd_apply_audit_patches() {
 # clean report. Every rule is story_merge.py's, in the same helper the story-merge
 # refusal uses, behind one crossing.
 cmd_validate_staging() {
-  local usage="usage: aimi-cli.sh validate-staging --staging-dir <dir> [--outline <path>]"
+  local usage="usage: aimi-cli.sh validate-staging --staging-dir <dir> [--outline <path>] [--prototype-path <path>]..."
   local staging_dir="" outline_path=""
+  local -a prototype_paths=()
 
   while [ $# -gt 0 ]; do
     case "$1" in
-      --staging-dir|--outline)
+      --staging-dir|--outline|--prototype-path)
         if [ $# -lt 2 ]; then
           echo "Error: validate-staging: $1 needs a value ($usage)" >&2
           exit 1
@@ -16112,6 +16252,7 @@ cmd_validate_staging() {
         case "$1" in
           --staging-dir) staging_dir="$2" ;;
           --outline) outline_path="$2" ;;
+          --prototype-path) prototype_paths+=("$2") ;;
         esac
         shift 2
         ;;
@@ -16131,6 +16272,13 @@ cmd_validate_staging() {
   if [ -n "$outline_path" ]; then
     validate_path_in_project "$outline_path"
   fi
+  # Each --prototype-path is confined here, like --staging-dir, before python3
+  # starts. The values stay as given (root-relative): prototype_view compares
+  # them with the path a story's prototypeView names.
+  local proto
+  for proto in ${prototype_paths[@]+"${prototype_paths[@]}"}; do
+    validate_path_in_project "$proto"
+  done
 
   if [ ! -d "$staging_dir" ]; then
     echo "Error: validate-staging: staging directory does not exist: $staging_dir" >&2
@@ -16142,8 +16290,122 @@ cmd_validate_staging() {
   if [ -n "$outline_path" ]; then
     vs_args+=(--outline "$outline_path")
   fi
+  for proto in ${prototype_paths[@]+"${prototype_paths[@]}"}; do
+    vs_args+=(--prototype-path "$proto")
+  done
+  # The root's git-ness, always sent and from the same helper cmd_merge_shape
+  # and cmd_story_merge use: a "." project is a repository only in a git root.
+  if _root_is_git; then
+    vs_args+=(--root-is-git true)
+  else
+    vs_args+=(--root-is-git false)
+  fi
   python3 "$(_aimi_script_py story_merge.py)" "${vs_args[@]}"
 }
+
+# ============================================================================
+# merge-shape / archive-stale-tasks: what the merge will write, and what an
+# earlier plan left beside it
+# Usage: aimi-cli.sh merge-shape --staging-dir <dir> --output <path>
+#        aimi-cli.sh archive-stale-tasks --staging-dir <dir> --output <path> [--path <file>]...
+# ============================================================================
+#
+# Modelled on cmd_validate_staging: no tasks file and so no lock, the flags and
+# the path confinement in bash before python3 starts, check_python3 refusing
+# rather than degrading (an empty stale list without the interpreter would read
+# as "nothing shadows the new plan"), and one crossing into story_merge.py. Both
+# verbs take the root's git-ness from _root_is_git and send it as
+# --root-is-git true|false; neither runs a git command of its own. merge-shape
+# writes nothing. archive-stale-tasks moves, never deletes, and re-derives the
+# stale list through the same lister merge-shape reports from.
+_merge_shape_verb() {
+  local verb="$1"; shift
+  local usage
+  if [ "$verb" = merge-shape ]; then
+    usage="usage: aimi-cli.sh merge-shape --staging-dir <dir> --output <path>"
+  else
+    usage="usage: aimi-cli.sh archive-stale-tasks --staging-dir <dir> --output <path> [--path <file>]..."
+  fi
+  local staging_dir="" output_path=""
+  local -a only_paths=()
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --staging-dir|--output)
+        if [ $# -lt 2 ]; then
+          echo "Error: $verb: $1 needs a value ($usage)" >&2
+          exit 1
+        fi
+        case "$1" in
+          --staging-dir) staging_dir="$2" ;;
+          --output) output_path="$2" ;;
+        esac
+        shift 2
+        ;;
+      --path)
+        if [ "$verb" != archive-stale-tasks ]; then
+          echo "Error: $verb: unknown flag: $1 ($usage)" >&2
+          exit 1
+        fi
+        if [ $# -lt 2 ]; then
+          echo "Error: $verb: $1 needs a value ($usage)" >&2
+          exit 1
+        fi
+        only_paths+=("$2")
+        shift 2
+        ;;
+      *)
+        echo "Error: $verb: unknown flag: $1 ($usage)" >&2
+        exit 1
+        ;;
+    esac
+  done
+
+  if [ -z "$staging_dir" ] || [ -z "$output_path" ]; then
+    echo "Error: $verb: --staging-dir <dir> and --output <path> are required ($usage)" >&2
+    exit 1
+  fi
+
+  validate_path_in_project "$staging_dir"
+  # The output may not exist yet: confine the path itself when it does, its
+  # parent otherwise, as cmd_story_merge does.
+  local output_parent
+  output_parent=$(dirname "$output_path")
+  if [ -e "$output_path" ]; then
+    validate_path_in_project "$output_path"
+  elif [ -e "$output_parent" ]; then
+    validate_path_in_project "$output_parent"
+  fi
+  local _p
+  for _p in "${only_paths[@]+"${only_paths[@]}"}"; do
+    validate_path_in_project "$_p"
+  done
+
+  if [ ! -d "$staging_dir" ]; then
+    echo "Error: $verb: staging directory does not exist: $staging_dir" >&2
+    exit 1
+  fi
+
+  check_python3
+  local ms_args=(--staging-dir "$staging_dir" --output "$output_path")
+  if _root_is_git; then
+    ms_args+=(--root-is-git true)
+  else
+    ms_args+=(--root-is-git false)
+  fi
+  if [ "$verb" = merge-shape ]; then
+    python3 "$(_aimi_script_py story_merge.py)" --merge-shape "${ms_args[@]}"
+  else
+    ms_args+=(--archive-dir "$AIMI_DIR/archive")
+    for _p in "${only_paths[@]+"${only_paths[@]}"}"; do
+      ms_args+=(--path "$_p")
+    done
+    python3 "$(_aimi_script_py story_merge.py)" --archive-stale-tasks "${ms_args[@]}"
+  fi
+}
+
+cmd_merge_shape() { _merge_shape_verb merge-shape "$@"; }
+cmd_archive_stale_tasks() { _merge_shape_verb archive-stale-tasks "$@"; }
 
 # ============================================================================
 # staging-contention: the staged-story pairs the wave check would refuse
@@ -16307,6 +16569,27 @@ _prototype_kit_verb() {
 cmd_inspect_prototype_kit() { _prototype_kit_verb inspect-prototype-kit inspect "$@"; }
 cmd_import_prototype_kit() { _prototype_kit_verb import-prototype-kit import "$@"; }
 
+# Whether the .aimi root (the current directory once find_aimi_root has run) is
+# a git repository: the predicate cmd_split_detect uses for aimi_root_is_git.
+_root_is_git() {
+  git -C "$PWD" rev-parse --git-dir >/dev/null 2>&1
+}
+
+# The child repositories of a non-git .aimi root, one name per line, sorted:
+# first-level directories holding a .git entry, skipping .worktrees,
+# node_modules, .aimi, vendor and dot-names (the Auto-Scan of
+# phase-1-local-research.md).
+_child_repositories() {
+  local dir name
+  for dir in "$PWD"/*/; do
+    [ -d "$dir" ] || continue
+    dir="${dir%/}"
+    name="${dir##*/}"
+    case "$name" in .*|.worktrees|node_modules|.aimi|vendor) continue ;; esac
+    [ -e "$dir/.git" ] && printf '%s\n' "$name"
+  done | LC_ALL=C sort
+}
+
 # ============================================================================
 # validate-outline: check an outline's produces/consumes contract, derive waves
 # Usage: aimi-cli.sh validate-outline --outline <path>
@@ -16347,7 +16630,16 @@ cmd_validate_outline() {
   validate_path_in_project "$outline_path"
 
   check_python3
-  python3 "$(_aimi_script_py outline_contract.py)" --outline "$outline_path"
+  # Bash computes the facts, outline_contract.py judges them: git-ness of the
+  # .aimi root and, for a non-git root, the child repositories. A git root keeps
+  # today's call shape plus the explicit flag, so its report is unchanged.
+  if _root_is_git; then
+    python3 "$(_aimi_script_py outline_contract.py)" --outline "$outline_path" --root-is-git true
+  else
+    local repos
+    repos="$(_child_repositories | paste -sd, -)"
+    python3 "$(_aimi_script_py outline_contract.py)" --outline "$outline_path" --root-is-git false --repositories "$repos"
+  fi
 }
 
 # ============================================================================
@@ -16778,7 +17070,7 @@ cmd_split_detect() {
           anchor="null"
           members="[]"
           declared_total="0"
-          degraded_reason="AIMI_ROOT (${PWD}) is not a git repository — this is a multi-repo layout, a parent folder holding multiple git repositories as subfolders. The legacy pair ${fe_path} / ${be_path} has no metadata.splitGroup marker and would route to the root group \".\", which has no repository to execute in. Re-plan with --split full-stack so every story carries its own project, then re-run."
+          degraded_reason="AIMI_ROOT (${PWD}) is not a git repository — this is a multi-repo layout, a parent folder holding multiple git repositories as subfolders. The legacy pair ${fe_path} / ${be_path} has no metadata.splitGroup marker and would route to the root group \".\", which has no repository to execute in. To fix it, re-run /aimi:plan for this phase; when every story of the pair on disk already names one repository, delete or move the stale pair so the single file is used."
           break
         fi
         # Frontend first, backend second — the order the two-file writer and
@@ -18408,7 +18700,12 @@ cmd_verify_creates() {
     exit 1
   fi
   dir=$(resolve_path "$dir")
-  validate_path_in_project "$dir"
+  if [ "${AIMI_HOST:-}" = codex ] && ! path_within_project "$dir"; then
+    python3 "$_AIMI_SCRIPT_DIR/codex_worktree.py" verify "${AIMI_DIR%/.aimi}" "$dir" ||
+      validate_path_in_project "$dir"
+  else
+    validate_path_in_project "$dir"
+  fi
 
   check_python3
   python3 "$(_aimi_roadmap_py)" verify-creates \
@@ -18851,7 +19148,8 @@ COMMANDS:
                               nothing) when the id is not found, the story is not
                               pending, another story depends on it, it is the only
                               story left in the file, or --reason is missing/empty.
-    set-verification <id> <passed|failed|skipped> --reason <text> [--tasks-file <path>]
+    set-verification <id> <passed|failed> [--tasks-file <path>]
+    set-verification <id> skipped --reason <text> [--tasks-file <path>]
                               Record an explicit verification verdict in one locked
                               crossing (returns {id, verification} JSON). --reason is
                               required when the status is skipped and refused for
@@ -18909,7 +19207,7 @@ COMMANDS:
                               idx in reexpand and expand need an expander. A change deletes
                               <dir>/audit-result.json. Refuses (exit 1, nothing changed) a
                               staged file matching no --old entry or two sharing an idx.
-    validate-staging --staging-dir <dir> [--outline <path>]
+    validate-staging --staging-dir <dir> [--outline <path>] [--prototype-path <path>]...
                               Check the staged NN-*.json story files before they are merged.
                               Prints {} and exits 0 when clean; otherwise prints an object
                               keyed by staged idx whose values list that story's findings and
@@ -18923,7 +19221,30 @@ COMMANDS:
                               A staged story whose implementation has no symbols key, or a
                               null one, is a finding naming implementation.symbols; {} is
                               allowed when no file has a nameable symbol. Always on.
+                              With --prototype-path (repeatable, confined to the project),
+                              a staged story carrying verification.prototypeView is checked
+                              against those paths, and a visual story with none is a finding
+                              when some given file has an anchor index-prototype-anchors
+                              lists. Without the flag nothing about prototypes is reported.
                               A staged file that is not valid JSON is skipped.
+    merge-shape --staging-dir <dir> --output <path>
+                              Read-only report of what story-merge --split full-stack would
+                              write for the staged stories. Prints {rootIsGit, projects[],
+                              split, collapse, stale[{path, stories, completed}]}: projects
+                              are the distinct tagged project keys ("." is no repository in
+                              a root that is not a git repository), split says the merge
+                              would write more than one file, collapse that a non-git root
+                              naming one repository gets a single file, and stale lists the
+                              earlier plan's files beside --output (B-frontend-, B-backend-
+                              and B-<slug>-tasks.json carrying metadata.splitGroup, plus
+                              B-tasks.json when split) with their story counts (null when
+                              unreadable). Writes nothing.
+    archive-stale-tasks --staging-dir <dir> --output <path> [--path <file>]...
+                              Move merge-shape's stale files, and each .lock beside one,
+                              into .aimi/archive/ under a name no archive entry holds.
+                              Prints {archived:[{from,to}]}; never deletes. Each --path
+                              restricts the move to that file; a path merge-shape would
+                              not list is refused by name and nothing is moved.
     staging-contention --staging-dir <dir>
                               List the staged stories the wave check would refuse to run
                               together. Prints one line {"pairs":[{"wave","path","symbol",
@@ -19432,6 +19753,7 @@ COMMANDS:
                               Claude Code: ["opus","sonnet","haiku"].
                               OpenCode: reads `opencode models`; falls back to built-in
                               Anthropic list with one warning when opencode is absent.
+                              Codex: reads the Codex app-server model catalog.
                               Entries are normalized (ends trimmed, empties dropped), so
                               every id offered here is one resolve-models accepts.
                               stdout is always a valid JSON array; warnings go to stderr.
@@ -19458,6 +19780,7 @@ COMMANDS:
                               (--model ignored). OpenCode: the variants <id> defines, in
                               catalog order; [] when it has none, null (with a warning)
                               when the catalog is unavailable. --model is required there.
+                              Codex: the reasoning levels for --model <id>.
     get-current-models        Emit current per-category model assignments for the
                               active host as a JSON object with keys research, review,
                               design, workflow, executor. Unset entries emit JSON null
@@ -19482,6 +19805,7 @@ COMMANDS:
                               category-to-model assignments directly. Preserves the
                               other host's categories sub-table when a file already exists.
                               All five category flags must be supplied together.
+                              With AIMI_HOST=codex, category flags are required.
                               Each value is normalized (ends trimmed) before it is
                               written; an id that is not valid for the host draws a
                               stderr warning and is still written (validation happens at
@@ -19740,6 +20064,27 @@ COMMANDS:
                               Path confinement mirrors research-lookup (validate_path_in_project
                               on the ARGUMENT, before the file is opened); missing file or
                               missing <path> arg -> error/usage on stderr, exit 1.
+    research-oq-check <research-file>
+                              Check each doubt under a research file's '## Open Questions'
+                              section against its cited file and then the project, read-only,
+                              as JSON: {file, checked, entries[]}, one entry per top-level
+                              doubt in order, each {anchor, status, name, cited, evidence,
+                              tried}. anchor is <file name with .md>:OQ<n>. status is one of
+                              settled (the cited file holds the name; evidence is
+                              <path>:<line>: <text>), contradicted (the cited file lacks the
+                              name but a fixed-string search of the project finds it; evidence
+                              names that hit), not-found (a search that finds nothing settles
+                              nothing), not-checkable (no name, a name that fails the symbol
+                              rule, or cited: none; nothing read or searched) or refused (a
+                              cited path outside the project, under .aimi/ other than
+                              .aimi/solutions/, or naming a secrets file; nothing read or
+                              searched). tried says in plain words what was tried and why it
+                              stopped. A None or absent section prints "entries": [].
+                              Writes no file. The ARGUMENT is confined by
+                              validate_path_in_project before python3 starts; a missing file
+                              or a bad flag exits 1. Without python3 it degrades, never
+                              refuses: {"checked": false, "entries": []}, one stderr line,
+                              exit 0.
     extract-sections <file> --anchors "<titles>" [--all-headings]
                               Print only the requested sections (any heading level 2 or
                               deeper; h1 is not matchable) of a research .md file,
@@ -20647,6 +20992,8 @@ ENVIRONMENT:
                        check-version answers status "dev-override" without
                        attempting --fix, so the global cli-path cache is never
                        repointed at a development tree.
+    AIMI_HOST          Set to codex to select the Codex model table and use
+                       the marketplace-managed plugin lifecycle.
     AIMI_CLI_PINNED    Layer 0-pin: the CLI this run means, consulted AHEAD of
                        the global cache layers and honored on EVERY host. Must
                        be an absolute path to an executable file (tested with
@@ -20821,7 +21168,7 @@ main() {
     esac
   done
 
-  find_aimi_root
+  find_aimi_root "$@"
   check_jq
 
   # Relative path arguments mean what they mean in the caller's directory, not
@@ -20903,6 +21250,7 @@ main() {
     archive-task)      cmd_archive_task "${2:-}" ;;
     research-lookup)   shift; cmd_research_lookup "$@" ;;
     research-figures)  shift; cmd_research_figures "$@" ;;
+    research-oq-check) shift; cmd_research_oq_check "$@" ;;
     research-gc)       cmd_research_gc ;;
     extract-sections)  shift; cmd_extract_sections "$@" ;;
     extract-prototype-sections) shift; cmd_extract_prototype_sections "$@" ;;
@@ -20915,6 +21263,8 @@ main() {
     apply-audit-patches) shift; cmd_apply_audit_patches "$@" ;;
     validate-outline) shift; cmd_validate_outline "$@" ;;
     validate-staging) shift; cmd_validate_staging "$@" ;;
+    merge-shape) shift; cmd_merge_shape "$@" ;;
+    archive-stale-tasks) shift; cmd_archive_stale_tasks "$@" ;;
     staging-contention) shift; cmd_staging_contention "$@" ;;
     bookkeeping-declared) shift; cmd_bookkeeping_declared "$@" ;;
     verify-stage-declared) shift; cmd_verify_stage_declared "$@" ;;

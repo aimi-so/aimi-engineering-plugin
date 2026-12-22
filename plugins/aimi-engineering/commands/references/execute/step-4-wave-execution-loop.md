@@ -3,6 +3,14 @@
 > Loaded by `commands/execute.md` when its `Applies when:` condition holds.
 > Artifacts written under `.aimi/` follow the Artifact Language Rule in `${CLAUDE_PLUGIN_ROOT}/commands/references/user-communication.md`.
 
+For each story, check the exit status of every state change before the next
+operation. Stop that sequence on error and report the story, file and failure.
+Never mask a failed write with a later command or pipeline. Pass evidence to
+`mark-complete --evidence` as specified below. Only `set-verification ID skipped`
+takes a required `--reason`. Use `set-verification ID passed` or
+`set-verification ID failed` without that flag. A completed story can still
+have pending verification.
+
 ## Step 4: Wave Execution Loop
 
 ```

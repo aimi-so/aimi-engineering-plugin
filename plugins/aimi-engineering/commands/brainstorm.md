@@ -247,6 +247,11 @@ Before running this step, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/brainst
 Applies when: every run. There is no skipped case.
 Before running this step, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/brainstorm/phase-1-8-foundation-detection.md in full.
 
+## Phase 2 Confirm Before Asking
+
+Applies when: every run. There is no skipped case.
+Before running this step, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/brainstorm/phase-2-confirm-before-asking.md in full.
+
 ## Phase 2: Batched Questions
 
 Applies when: every run. There is no skipped case.

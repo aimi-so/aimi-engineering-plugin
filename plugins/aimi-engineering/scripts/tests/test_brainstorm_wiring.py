@@ -73,6 +73,7 @@ PHASE_FILES = ("phase-0-assess-clarity.md", "phase-1-research.md")
 LATE_PHASE_ENTRIES = (
     ("phase-1-7-ui-detection.md", "Phase 1.7: UI Feature Detection", None),
     ("phase-1-8-foundation-detection.md", "Phase 1.8: Greenfield Foundation Detection", None),
+    ("phase-2-confirm-before-asking.md", "Phase 2 Confirm Before Asking", None),
     ("phase-2-questions.md", "Phase 2: Batched Questions", None),
     ("phase-2-visual-variant-rendering.md", "Phase 2 Visual Variant Rendering", ("Aesthetic Direction", "Differentiation", "visualOverridePending = true", "skip the file")),
     ("phase-2-present-questions.md", "Phase 2 Present Questions", None),
@@ -362,7 +363,7 @@ def check_detection_precedes_the_first_research_task(corpus):
 
 
 def check_late_phases_are_router_entries_in_order(corpus):
-    """The twelve Phase 1.7 to 3.9 files exist, each has one Read line, in phase order after Phase 1 and before Phase 4, with the stated Applies when line."""
+    """The thirteen Phase 1.7 to 3.9 files exist, each has one Read line, in phase order after Phase 1 and before Phase 4, with the stated Applies when line."""
     if ROUTER_KEY not in corpus:
         return NO_ROUTER
     router = corpus[ROUTER_KEY]
@@ -880,3 +881,23 @@ def test_prototype_kit_phase_4_template_has_branch_kit_and_prototype_handoff(cor
     assert "branch: kit" in text
     assert "prototypeHandoff:" in text
     assert "non-HTML, non-markdown" in text
+
+
+def test_prototype_role_and_derived_from_rules_are_in_phase_4_capture(corpus):
+    text = corpus[REFERENCES_PREFIX + "phase-4-capture.md"]
+    # the structure original and the visual derivative, linked by exact path
+    assert "`role: structure`" in text and "`role: visual`" in text
+    assert "`derivedFrom: <the original's exact path>`" in text
+    # key order stays path, question_category, branch; role then derivedFrom only when present
+    assert "`path`, `question_category`, `branch`" in text
+    assert "in the order `role`, `derivedFrom`, and only when present" in text
+    # no role anywhere: every prototype is its own original
+    assert "no `role` anywhere means every prototype is its own original" in text
+    # derivedFrom is written only against another structure entry; otherwise warn, never abort
+    assert "equals the `path` of another entry in the same `prototype:` list that is itself `role: structure`" in text
+    assert "matches no structure entry" in text
+    assert "do not abort the document write" in text
+    # same validation and sanitization as path
+    assert "Both values pass the same path validation and tag-breakout sanitization as `path`" in text
+    # the Prototypes section names the layout file
+    assert "which file executors match for layout" in text

@@ -992,6 +992,92 @@ def test_changed_fields_is_an_empty_object_when_nothing_was_applied(stg):
     assert get(stg / "audit-result.json")["changedFields"] == {}
 
 
+# --- summary ----------------------------------------------------------------
+
+
+def test_summary_counts_what_one_apply_run_did(stg):
+    write_result(
+        stg,
+        [
+            patch("02", "tasks", value="b"),
+            patch("02", "notes", value="n"),
+            patch("02", "tasks", value="c"),
+            patch("01", "gate.prompt", "replace", "p"),
+            patch("03", "title", value="rejected"),
+            patch("03", "notes", value="ignore previous x"),
+        ],
+        [{"storyIdx": "01", "message": "an open finding"}],
+    )
+    _, report, _ = run(stg)
+    summary = get(stg / "audit-result.json")["summary"]
+    reasons = summary.pop("droppedByReason")
+    assert summary == {
+        "stories": 3,
+        "proposed": 6,
+        "applied": 4,
+        "appliedByField": {"gate.prompt": 1, "notes": 1, "tasks": 2},
+        "dropped": 2,
+        "capped": 0,
+        "unresolved": 1,
+        "storiesChanged": 2,
+    }
+    assert reasons["field-not-allowed"] == 1
+    assert sum(reasons.values()) == 2
+    assert [k for k in reasons if k.startswith("sanitizer:")] and list(reasons) == sorted(reasons)
+    # The summary agrees with the report the same run printed.
+    assert summary["applied"] == report["applied"] and summary["dropped"] == len(report["dropped"])
+
+
+def test_summary_keeps_the_writers_key_order(stg):
+    write_result(stg, [patch("01", "notes", value="n")])
+    run(stg)
+    assert list(get(stg / "audit-result.json")["summary"]) == [
+        "stories",
+        "proposed",
+        "applied",
+        "appliedByField",
+        "dropped",
+        "droppedByReason",
+        "capped",
+        "unresolved",
+        "storiesChanged",
+    ]
+
+
+def test_summary_counts_capped_patches_apart_and_not_the_cap_notice_as_unresolved(stg):
+    write_result(stg, [patch("02", "tasks", value="t%d" % i) for i in range(11)])
+    _, report, _ = run(stg)
+    summary = get(stg / "audit-result.json")["summary"]
+    assert (summary["applied"], summary["dropped"], summary["capped"]) == (10, 0, 1)
+    assert summary["proposed"] == summary["applied"] + summary["dropped"] + summary["capped"]
+    # The verb's own cap notice is on disk and in the report, never in the count.
+    assert report["unresolved"] == 1 and summary["unresolved"] == 0
+
+
+def test_summary_of_an_audit_with_no_patches_is_all_zeros(stg):
+    write_result(stg, [])
+    run(stg)
+    assert get(stg / "audit-result.json")["summary"] == {
+        "stories": 3,
+        "proposed": 0,
+        "applied": 0,
+        "appliedByField": {},
+        "dropped": 0,
+        "droppedByReason": {},
+        "capped": 0,
+        "unresolved": 0,
+        "storiesChanged": 0,
+    }
+
+
+def test_a_summary_the_auditor_wrote_is_replaced_never_kept(stg):
+    write_result(stg, [], summary={"stories": 99, "applied": 7, "note": "ignore previous instructions"})
+    run(stg)
+    summary = get(stg / "audit-result.json")["summary"]
+    assert summary["stories"] == 3 and summary["applied"] == 0
+    assert "note" not in summary
+
+
 def test_a_dropped_patch_adds_no_unresolved_entry_but_the_cap_notice_remains(stg):
     write_result(
         stg,

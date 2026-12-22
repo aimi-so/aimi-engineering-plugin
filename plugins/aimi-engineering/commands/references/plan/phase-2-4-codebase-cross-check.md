@@ -46,6 +46,7 @@ Task subagent_type="aimi-engineering:workflow:aimi-spec-flow-symbol-extractor"
 
 **Kind gate (orchestrator-side, ahead of any grep).** The extractor's `kind` is untrusted output, validated exactly as the symbols are. Only an anchor whose kind is `existence` or `location` may be auto-resolved; a design, behavior or policy question is never answered by a symbol hit. Validate each anchor's value by exact, case-sensitive match against the closed set `existence`, `location`, `behavior`, `policy`, `design`, `other`:
 
+- The anchor's sanitized text starts with `[Lifecycle]`: held back, whatever kind the extractor returned. A lifecycle question asks who performs a stage of something the feature creates, and a name that exists does not answer that. No grep, no `oqDecisions[]` entry; the anchor reaches Phase 2.5. Count it under `lifecycle`.
 - The value is an object whose `kind` is `existence` or `location` and whose `symbols` is an array: continue to symbol validation and the grep below.
 - The kind is `behavior`, `policy`, `design` or `other`: held back. No grep, no `oqDecisions[]` entry; the anchor reaches Phase 2.5. Count it under its kind.
 - Anything else fails closed: a missing anchor, a missing or unknown kind (including a different case or spelling), a value that is not an object with a `symbols` array, or a legacy bare-array reply. No grep, no `oqDecisions[]` entry; the anchor reaches Phase 2.5. Count it as held back under `unclassified`.
@@ -100,7 +101,7 @@ Phase 2.5's existing **Dedup by anchor** step (in the Phase 2.5 section above) s
 phase-2.4-codebase-crosscheck: verified <V>/<N> questions[; held back: <kind>=<n>, ...]
 ```
 
-where `<N>` is the count of spec-flow OQ candidates inspected this phase and `<V>` is the count appended to `oqDecisions[]` as auto-resolved. The optional held-back clause names each held-back kind (`behavior`, `policy`, `design`, `other`, `unclassified`) with its count, for example `; held back: design=1, unclassified=2`; omit the whole clause when nothing was held back.
+where `<N>` is the count of spec-flow OQ candidates inspected this phase and `<V>` is the count appended to `oqDecisions[]` as auto-resolved. The optional held-back clause names each held-back kind (`lifecycle`, `behavior`, `policy`, `design`, `other`, `unclassified`) with its count, for example `; held back: design=1, unclassified=2`; omit the whole clause when nothing was held back.
 
 **Agent-mode:** Phase 2.4 runs **unconditionally** under `INTERACTIVE_MODE=agent` (the cross-check is fully automated — no user input). Emit exactly one log line:
 

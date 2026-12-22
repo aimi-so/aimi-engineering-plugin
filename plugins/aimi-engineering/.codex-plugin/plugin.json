@@ -1,0 +1,8 @@
+{
+  "name": "aimi-engineering",
+  "version": "1.177.1",
+  "description": "Aimi engineering skills for planning, task progress, and development conventions.",
+  "skills": "./skills/",
+  "mcpServers": "./.codex-mcp.json",
+  "hooks": "./hooks/codex.json"
+}

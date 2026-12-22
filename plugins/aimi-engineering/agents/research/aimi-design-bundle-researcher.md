@@ -24,7 +24,7 @@ Before reading any bundle artifact, derive 3-7 concrete target questions from th
 
 - Read only what is needed to answer each specific question, following the strict Read Order (DesignSpec → BusinessSpec → chats → prototypes) below.
 - Stop reading a source for a given question once it is answered — do not re-read the same artifact for redundant confirmation.
-- If a question cannot be answered from any bundle artifact, record it as an open question (see Open Questions section) rather than continuing to search indefinitely.
+- If a question cannot be answered from any bundle artifact, record it in the `## Open Questions` section rather than continuing to search indefinitely.
 
 ## Exploration Budget
 
@@ -116,9 +116,15 @@ $ grep -c '^## ' commands/plan.md
    precedence pass scans every file in `allResearchPaths`, this one included,
    with `grep -c '^## Verified'` — a translated heading counts zero silently.
 
+   The 16-section document keeps its `## Open Questions` section in the template below written per
+   `commands/references/research-open-questions.md` (entry line and empty state).
+   The heading is locked and never translated, like `## Verified`: readers count
+   it with `grep -c '^## Open Questions'`, and a translated heading counts zero
+   silently.
+
 ## Output Contract
 
-No artifact-language anchor applies to this file's body: the Spec-Passthrough Rule above copies `BusinessSpec`/`DesignSpec` content verbatim, and "quoted content keeps its own language" (`commands/references/user-communication.md`) already governs that content — an English mandate here would contradict the passthrough it depends on. Only the `## Verified` heading above is locked, because plan.md's precedence pass matches it by literal string regardless of this file's content language.
+No artifact-language anchor applies to this file's body: the Spec-Passthrough Rule above copies `BusinessSpec`/`DesignSpec` content verbatim, and "quoted content keeps its own language" (`commands/references/user-communication.md`) already governs that content — an English mandate here would contradict the passthrough it depends on. Only the `## Verified` and `## Open Questions` headings above are locked, because plan.md's precedence pass and the open-question readers match them by literal string regardless of this file's content language.
 
 1. **Caller-specified path takes precedence:** If the caller's prompt includes an explicit `outputPath`, write to that exact path and skip slug/timestamp derivation.
 
@@ -221,7 +227,7 @@ Emit all 16 sections in this exact order. Omit a section only if no source artif
 <!-- Domain terms defined in specs or chats, with their definitions. -->
 
 ## Open Questions
-<!-- Unresolved items: contradictions between sources, missing spec sections, unanswered chat threads. -->
+<!-- Written per commands/references/research-open-questions.md. Doubt sources: contradictions between sources, missing spec sections, unanswered chat threads. -->
 
 ## Spec-Prototype Coverage Gaps
 <!-- §16.5

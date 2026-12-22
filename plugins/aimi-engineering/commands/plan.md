@@ -229,6 +229,11 @@ Applies when: every run.
 Covers: `### Phase 1.8 Scope-Pruning-Negative Gate`, `### Phase 1.8 Scope-Pruning-Positive Gate`.
 Before running this phase, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/plan/phase-1-8-open-questions-and-scope-gates.md in full.
 
+## Phase 1.8a: Confirm Before Asking
+
+Applies when: the Phase 1.8 gate collected at least one researcher entry. When none was, or nothing is settled, skip the list and change nothing.
+Before running this phase, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/plan/phase-1-8a-confirm-before-asking.md in full.
+
 ## Phase 1.9: Greenfield Foundation Gate
 
 Applies when: every run; Step 1 decides whether the gate fires for any root.
@@ -279,6 +284,11 @@ Before running this phase, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/plan/p
 ## Phase 3b: Pass 1 — Outline Generation
 
 Applies when: every run; the Phase 3a file holds it.
+
+## Phase 3b.5: Ownership Check
+
+Applies when: `oqDecisions[]` or `openQuestions[]` holds a `specFlow:` entry whose text starts with `[Lifecycle]`, or section 6 of the Phase 1.6 consolidation (Single-Item Readers) lists a reader of class `all` or `undecided` or a `Not checked:` or `Partial:` line. When neither holds, `ownershipLines` stays empty and nothing is shown.
+Before running this phase, Read ${CLAUDE_PLUGIN_ROOT}/commands/references/plan/phase-3b5-ownership.md in full.
 
 ## Phase 3c: Outline Gate
 

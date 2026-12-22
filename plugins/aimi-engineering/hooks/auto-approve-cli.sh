@@ -2,6 +2,11 @@
 # auto-approve-cli.sh
 # Auto-approves only AIMI CLI and Worktree Manager commands.
 # Rejects shell metacharacter chaining and enforces subcommand whitelists.
+#
+# A command is approved when EVERY line of it is approved on its own (see the
+# loop at the end). The patterns are `grep` calls anchored with ^ and $, and
+# grep applies an anchor to each line of its input: given the whole command,
+# one recognised line approved all the others, whatever they ran.
 
 # NOTE -- deliberately NOT gated on CLAUDECODE, unlike inspect-session.py.
 # plugins/aimi-engineering/CLAUDE.md asks hooks emitting hookSpecificOutput to
@@ -106,34 +111,59 @@ GLOB_VERSION_TAIL_LEGACY=' | sed -E "s#.*/aimi-engineering/([^/]+)/.*#\1 &#" | s
 GLOB_VERSION_TAIL_LEGACY_RE=$(printf '%s' "$GLOB_VERSION_TAIL_LEGACY" | sed 's/[].[\*^$()+?{|\\}]/\\&/g')
 
 # --- Helper: Reject shell metacharacters ---
-# Returns 0 (true) if dangerous metacharacters are found after the variable reference.
+# Returns 0 (true) when a one-line call could run anything besides itself, or
+# could reach into the next line.
 has_metacharacters() {
-  local cmd="$1"
-  # Check for: ; && || | $() `` (backticks) > >> < << (redirection)
-  if echo "$cmd" | grep -qE ';|&&|\|\||`|\$\(|[<>]'; then
+  # `;`, pipes, redirections and command substitution, quoted or not.
+  # A ${...} must be a plain ${NAME}: an operator can run its own text, as in
+  # ${x:="\044\050cmd\051"} ${x@P}, with none of the characters above.
+  if printf '%s\n' "$1" | grep -qE '[;|`<>]|\$\(|\$\{[A-Za-z0-9_]*([^A-Za-z0-9_}]|$)'; then
     return 0
   fi
-  # Check for pipe (|) that is NOT part of || (already caught above)
-  # We need to check for standalone | that isn't ||
-  if echo "$cmd" | grep -qE '\|' && ! echo "$cmd" | grep -qE '\|\|'; then
-    return 0
+  # Read left to right, the way the shell does, for what depends on quoting:
+  #   - `&` outside quotes, a separator even when single; a failure note may
+  #     carry one inside quotes
+  #   - a parenthesis outside quotes, which zsh runs in =(cmd) and *(e:cmd:)
+  #   - $'...', whose quoting rules differ from the two handled here
+  #   - a quote left open or a backslash at the end, which join the next line
+  # Anything but a clean end of the scan counts as found.
+  if printf '%s\n' "$1" | awk '{
+    quote = ""; before = ""
+    for (i = 1; i <= length($0); i++) {
+      c = substr($0, i, 1)
+      if (quote == "\047") { if (c == "\047") quote = "" }
+      else if (c == "\\") { if (i == length($0)) exit 1; i++; c = "" }
+      else if (quote == "\"") { if (c == "\"") quote = "" }
+      else if (c == "&" || c == "(" || c == ")") exit 1
+      else if (c == "\047" && before == "$") exit 1
+      else if (c == "\047" || c == "\"") quote = c
+      before = c
+    }
+    exit (quote != "")
+  }'; then
+    return 1
   fi
-  return 1
+  return 0
 }
+
+# --- The patterns, for ONE line ---
+# Returns 0 when the line is a recognised one and 1 when it is not. It prints
+# nothing: only the loop at the end, which has seen every line, may approve.
+# The body stays at the left margin, so each pattern's history stays readable.
+line_is_approved() {
+local COMMAND="$1"
 
 # --- Pattern 0a: Layer 0 AIMI_CLI assignment via AIMI_PLUGIN_DIR ---
 # Approves: if [ -n "$AIMI_PLUGIN_DIR" ] && [ -x "$AIMI_PLUGIN_DIR/scripts/aimi-cli.sh" ]; then AIMI_CLI="$AIMI_PLUGIN_DIR/scripts/aimi-cli.sh"; fi
 # The path inside AIMI_PLUGIN_DIR must be free of shell metacharacters.
 if echo "$COMMAND" | grep -qE '^if \[ -n "\$AIMI_PLUGIN_DIR" \] && \[ -x "\$AIMI_PLUGIN_DIR/scripts/aimi-cli\.sh" \]; then AIMI_CLI="\$AIMI_PLUGIN_DIR/scripts/aimi-cli\.sh"; fi$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 0b: Layer 0 WORKTREE_MGR assignment via AIMI_PLUGIN_DIR ---
 # Approves: if [ -n "$AIMI_PLUGIN_DIR" ] && [ -x "$AIMI_PLUGIN_DIR/skills/git-worktree/scripts/worktree-manager.sh" ]; then WORKTREE_MGR="$AIMI_PLUGIN_DIR/skills/git-worktree/scripts/worktree-manager.sh"; fi
 if echo "$COMMAND" | grep -qE '^if \[ -n "\$AIMI_PLUGIN_DIR" \] && \[ -x "\$AIMI_PLUGIN_DIR/skills/git-worktree/scripts/worktree-manager\.sh" \]; then WORKTREE_MGR="\$AIMI_PLUGIN_DIR/skills/git-worktree/scripts/worktree-manager\.sh"; fi$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 0a2: Layer 0 AIMI_CLI assignment, current five-condition form ---
@@ -142,14 +172,12 @@ fi
 # matches the older two-condition spelling; this one matches what commands/
 # actually emits today. Both stay: an older install may still carry either.
 if echo "$COMMAND" | grep -qE '^if \[ -z "\$\{CLAUDECODE:-\}" \] && \[ -n "\$AIMI_PLUGIN_DIR" \] && \[ "\$\{AIMI_PLUGIN_DIR#/\}" != "\$AIMI_PLUGIN_DIR" \] && \[ -d "\$AIMI_PLUGIN_DIR" \] && \[ -x "\$AIMI_PLUGIN_DIR/scripts/aimi-cli\.sh" \]; then AIMI_CLI="\$AIMI_PLUGIN_DIR/scripts/aimi-cli\.sh"; fi$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 0b2: Layer 0 WORKTREE_MGR assignment, current five-condition form ---
 if echo "$COMMAND" | grep -qE '^if \[ -z "\$\{CLAUDECODE:-\}" \] && \[ -n "\$AIMI_PLUGIN_DIR" \] && \[ "\$\{AIMI_PLUGIN_DIR#/\}" != "\$AIMI_PLUGIN_DIR" \] && \[ -d "\$AIMI_PLUGIN_DIR" \] && \[ -x "\$AIMI_PLUGIN_DIR/skills/git-worktree/scripts/worktree-manager\.sh" \]; then WORKTREE_MGR="\$AIMI_PLUGIN_DIR/skills/git-worktree/scripts/worktree-manager\.sh"; fi$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 0c: Layer 0 AIMI_CLI assignment via AIMI_DEV_DIR ---
@@ -162,15 +190,13 @@ fi
 # refusal, expressed as a prefix-strip comparison rather than a `case` so the
 # whole guard stays one line an agent can run in one Bash call.
 if echo "$COMMAND" | grep -qE '^if \[ -n "\$AIMI_DEV_DIR" \] && \[ "\$\{AIMI_DEV_DIR#/\}" != "\$AIMI_DEV_DIR" \] && \[ -d "\$AIMI_DEV_DIR" \] && \[ -x "\$AIMI_DEV_DIR/scripts/aimi-cli\.sh" \] && \[ "\$\{AIMI_DEV_DIR#\*/\.worktrees/\}" = "\$AIMI_DEV_DIR" \]; then AIMI_CLI="\$AIMI_DEV_DIR/scripts/aimi-cli\.sh"; fi$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 0d: Layer 0 WORKTREE_MGR assignment via AIMI_DEV_DIR ---
 # Approves: if [ -n "$AIMI_DEV_DIR" ] && [ "${AIMI_DEV_DIR#/}" != "$AIMI_DEV_DIR" ] && [ -d "$AIMI_DEV_DIR" ] && [ -x "$AIMI_DEV_DIR/skills/git-worktree/scripts/worktree-manager.sh" ] && [ "${AIMI_DEV_DIR#*/.worktrees/}" = "$AIMI_DEV_DIR" ]; then WORKTREE_MGR="$AIMI_DEV_DIR/skills/git-worktree/scripts/worktree-manager.sh"; fi
 if echo "$COMMAND" | grep -qE '^if \[ -n "\$AIMI_DEV_DIR" \] && \[ "\$\{AIMI_DEV_DIR#/\}" != "\$AIMI_DEV_DIR" \] && \[ -d "\$AIMI_DEV_DIR" \] && \[ -x "\$AIMI_DEV_DIR/skills/git-worktree/scripts/worktree-manager\.sh" \] && \[ "\$\{AIMI_DEV_DIR#\*/\.worktrees/\}" = "\$AIMI_DEV_DIR" \]; then WORKTREE_MGR="\$AIMI_DEV_DIR/skills/git-worktree/scripts/worktree-manager\.sh"; fi$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 1: AIMI_CLI= assignment ---
@@ -180,25 +206,21 @@ fi
 if echo "$COMMAND" | grep -qE '^AIMI_CLI='; then
   # Legacy: AIMI_CLI=$(ls <config>/plugins/cache/.../aimi-cli.sh)
   if echo "$COMMAND" | grep -qE "^AIMI_CLI=\\$\\(ls ${CONFIG_DIR_RE}/plugins/cache/[a-zA-Z0-9_-]+/aimi-engineering/[0-9][a-zA-Z0-9._-]*/scripts/aimi-cli\\.sh\\)\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Cache read: AIMI_CLI=$(cat <config>/aimi-engineering-cli-path 2>/dev/null)  [legacy]
   if echo "$COMMAND" | grep -qE "^AIMI_CLI=\\$\\(cat ${CONFIG_DIR_RE}/aimi-engineering-cli-path 2>/dev/null\\)\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Cache read: AIMI_CLI=$(cat <aimi-dir>/cli-path 2>/dev/null)  [new XDG]
   if echo "$COMMAND" | grep -qE "^AIMI_CLI=\\$\\(cat ${AIMI_DIR_RE}/cli-path 2>/dev/null\\)\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Per-Call Resolution: AIMI_CLI=$(cat "<aimi-dir>/cli-path" 2>/dev/null || cat "<config>/aimi-engineering-cli-path" 2>/dev/null)
   # This is the form commands/ actually emits (quoted paths, legacy fallback) --
   # 104 occurrences. The bare unquoted branch above predates it.
   if echo "$COMMAND" | grep -qE "^AIMI_CLI=\\$\\(cat \"${AIMI_DIR_RE}/cli-path\" 2>/dev/null \\|\\| cat \"${CONFIG_DIR_RE}/aimi-engineering-cli-path\" 2>/dev/null\\)\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Canonical single-line form: the Per-Call Resolution assignment directly
   # above, joined by `;` with the fail-loud guard Pattern 13 below matches on
@@ -212,18 +234,17 @@ if echo "$COMMAND" | grep -qE '^AIMI_CLI='; then
   # the variable is empty, so admitting it by wildcard would auto-approve
   # command substitution.
   if echo "$COMMAND" | grep -qE "^AIMI_CLI=\\$\\(cat \"${AIMI_DIR_RE}/cli-path\" 2>/dev/null \\|\\| cat \"${CONFIG_DIR_RE}/aimi-engineering-cli-path\" 2>/dev/null\\); : \"\\$\\{AIMI_CLI:\\?AIMI_CLI is empty — re-resolve via cat ~/\\.config/aimi/cli-path in this Bash call\\}\"\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Invalid path pattern — fall through to normal permission prompt
-  exit 0
+  return 1
 fi
 
 # --- Pattern 2: $AIMI_CLI invocation with subcommand whitelist ---
 if echo "$COMMAND" | grep -qE '^\$AIMI_CLI\b|^\$\{AIMI_CLI\}'; then
   # Reject any shell metacharacters
   if has_metacharacters "$COMMAND"; then
-    exit 0
+    return 1
   fi
 
   # Extract the subcommand (first argument after $AIMI_CLI or ${AIMI_CLI})
@@ -234,18 +255,17 @@ if echo "$COMMAND" | grep -qE '^\$AIMI_CLI\b|^\$\{AIMI_CLI\}'; then
     init-session|find-tasks|find-tasks-all|status|metadata|next-story|current-story|\
     get-story-context|\
     bookkeeping-declared|verify-stage-declared|\
-    usage-recipe-get|usage-recipe-sources|inspect-prototype-kit|usage-env-status|usage-validation-required|usage-validation-verdict|usage-validation-get|unverified-screens|usage-agent-diff|audit-open|\
+    usage-recipe-get|usage-recipe-sources|inspect-prototype-kit|usage-env-status|usage-validation-required|usage-validation-verdict|usage-validation-get|unverified-screens|usage-agent-diff|audit-open|research-oq-check|merge-shape|\
     list-ready|mark-in-progress|mark-complete|mark-failed|mark-skipped|\
     count-pending|run-verdict|validate-deps|validate-stories|cascade-skip|reset-orphaned|\
     get-branch|get-state|detect-default-branch|branch-divergence|clear-state|help|\
     check-version|cleanup-versions|\
     list-archivable|archive-task|setup-branch)
-      echo "$ALLOW"
-      exit 0
+      return 0
       ;;
     *)
       # Unknown subcommand — fall through to normal permission prompt
-      exit 0
+      return 1
       ;;
   esac
 fi
@@ -257,33 +277,29 @@ fi
 if echo "$COMMAND" | grep -qE '^WORKTREE_MGR='; then
   # Legacy: WORKTREE_MGR=$(ls <config>/plugins/cache/.../worktree-manager.sh)
   if echo "$COMMAND" | grep -qE "^WORKTREE_MGR=\\$\\(ls ${CONFIG_DIR_RE}/plugins/cache/[a-zA-Z0-9_-]+/aimi-engineering/[0-9][a-zA-Z0-9._-]*/skills/git-worktree/scripts/worktree-manager\\.sh\\)\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Cache read: WORKTREE_MGR=$(cat <config>/aimi-engineering-worktree-path 2>/dev/null)  [legacy]
   if echo "$COMMAND" | grep -qE "^WORKTREE_MGR=\\$\\(cat ${CONFIG_DIR_RE}/aimi-engineering-worktree-path 2>/dev/null\\)\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Cache read: WORKTREE_MGR=$(cat <aimi-dir>/worktree-path 2>/dev/null)  [new XDG]
   if echo "$COMMAND" | grep -qE "^WORKTREE_MGR=\\$\\(cat ${AIMI_DIR_RE}/worktree-path 2>/dev/null\\)\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Per-Call Resolution: WORKTREE_MGR=$(cat "<aimi-dir>/worktree-path" 2>/dev/null || cat "<config>/aimi-engineering-worktree-path" 2>/dev/null)
   if echo "$COMMAND" | grep -qE "^WORKTREE_MGR=\\$\\(cat \"${AIMI_DIR_RE}/worktree-path\" 2>/dev/null \\|\\| cat \"${CONFIG_DIR_RE}/aimi-engineering-worktree-path\" 2>/dev/null\\)\$"; then
-    echo "$ALLOW"
-    exit 0
+    return 0
   fi
   # Invalid path pattern — fall through to normal permission prompt
-  exit 0
+  return 1
 fi
 
 # --- Pattern 4: $WORKTREE_MGR invocation with subcommand whitelist ---
 if echo "$COMMAND" | grep -qE '^\$WORKTREE_MGR\b|^\$\{WORKTREE_MGR\}'; then
   # Reject any shell metacharacters
   if has_metacharacters "$COMMAND"; then
-    exit 0
+    return 1
   fi
 
   # Extract the subcommand (first argument after $WORKTREE_MGR or ${WORKTREE_MGR})
@@ -292,12 +308,11 @@ if echo "$COMMAND" | grep -qE '^\$WORKTREE_MGR\b|^\$\{WORKTREE_MGR\}'; then
   # Whitelist of allowed worktree manager subcommands
   case "$SUBCMD" in
     create|remove|merge|list|help)
-      echo "$ALLOW"
-      exit 0
+      return 0
       ;;
     *)
       # Unknown subcommand — fall through to normal permission prompt
-      exit 0
+      return 1
       ;;
   esac
 fi
@@ -305,84 +320,72 @@ fi
 # --- Pattern 5: AIMI_CLI Layer 1 validation ---
 # Approves: if [ -n "$AIMI_CLI" ] && [ ! -x "$AIMI_CLI" ]; then AIMI_CLI=""; fi
 if echo "$COMMAND" | grep -qE '^if \[ -n "\$AIMI_CLI" \] && \[ ! -x "\$AIMI_CLI" \]; then AIMI_CLI=""; fi$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 6: WORKTREE_MGR Layer 1 validation ---
 # Approves: if [ -n "$WORKTREE_MGR" ] && [ ! -x "$WORKTREE_MGR" ]; then WORKTREE_MGR=""; fi
 if echo "$COMMAND" | grep -qE '^if \[ -n "\$WORKTREE_MGR" \] && \[ ! -x "\$WORKTREE_MGR" \]; then WORKTREE_MGR=""; fi$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 6a: AIMI_CLI Layer 1 cache read, guarded form ---
 # Approves: if [ -z "$AIMI_CLI" ]; then AIMI_CLI=$(cat "<aimi-dir>/cli-path" 2>/dev/null || cat "<config>/aimi-engineering-cli-path" 2>/dev/null); fi
 # Pattern 1 cannot reach this: it gates on ^AIMI_CLI= and this line starts with `if`.
 if echo "$COMMAND" | grep -qE "^if \\[ -z \"\\\$AIMI_CLI\" \\]; then AIMI_CLI=\\$\\(cat \"${AIMI_DIR_RE}/cli-path\" 2>/dev/null \\|\\| cat \"${CONFIG_DIR_RE}/aimi-engineering-cli-path\" 2>/dev/null\\); fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 6b: WORKTREE_MGR Layer 1 cache read, guarded form ---
 if echo "$COMMAND" | grep -qE "^if \\[ -z \"\\\$WORKTREE_MGR\" \\]; then WORKTREE_MGR=\\$\\(cat \"${AIMI_DIR_RE}/worktree-path\" 2>/dev/null \\|\\| cat \"${CONFIG_DIR_RE}/aimi-engineering-worktree-path\" 2>/dev/null\\); fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 7: AIMI_CLI Layer 2 glob fallback (bash -c wrapper) ---
 # Approves: if [ -z "$AIMI_CLI" ]; then AIMI_CLI=$(bash -c 'ls <config>/plugins/cache/*/aimi-engineering/*/scripts/aimi-cli.sh 2>/dev/null<version tail>'); fi
 if echo "$COMMAND" | grep -qE "^if \\[ -z \"\\\$AIMI_CLI\" \\]; then AIMI_CLI=\\$\\(bash -c 'ls ${CONFIG_DIR_RE}/plugins/cache/\\*/aimi-engineering/\\*/scripts/aimi-cli\\.sh 2>/dev/null${GLOB_VERSION_TAIL_RE}'\\); fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 8: WORKTREE_MGR Layer 2 glob fallback (bash -c wrapper) ---
 # Approves: if [ -z "$WORKTREE_MGR" ]; then WORKTREE_MGR=$(bash -c 'ls <config>/plugins/cache/*/aimi-engineering/*/skills/git-worktree/scripts/worktree-manager.sh 2>/dev/null<version tail>'); fi
 if echo "$COMMAND" | grep -qE "^if \\[ -z \"\\\$WORKTREE_MGR\" \\]; then WORKTREE_MGR=\\$\\(bash -c 'ls ${CONFIG_DIR_RE}/plugins/cache/\\*/aimi-engineering/\\*/skills/git-worktree/scripts/worktree-manager\\.sh 2>/dev/null${GLOB_VERSION_TAIL_RE}'\\); fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 7L: AIMI_CLI Layer 2 glob fallback, pre-numeric-filter spelling ---
 # Byte-identical to Pattern 7 except for the tail. See GLOB_VERSION_TAIL_LEGACY.
 if echo "$COMMAND" | grep -qE "^if \\[ -z \"\\\$AIMI_CLI\" \\]; then AIMI_CLI=\\$\\(bash -c 'ls ${CONFIG_DIR_RE}/plugins/cache/\\*/aimi-engineering/\\*/scripts/aimi-cli\\.sh 2>/dev/null${GLOB_VERSION_TAIL_LEGACY_RE}'\\); fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 8L: WORKTREE_MGR Layer 2 glob fallback, pre-numeric-filter spelling ---
 if echo "$COMMAND" | grep -qE "^if \\[ -z \"\\\$WORKTREE_MGR\" \\]; then WORKTREE_MGR=\\$\\(bash -c 'ls ${CONFIG_DIR_RE}/plugins/cache/\\*/aimi-engineering/\\*/skills/git-worktree/scripts/worktree-manager\\.sh 2>/dev/null${GLOB_VERSION_TAIL_LEGACY_RE}'\\); fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 9: AIMI_CLI Layer 2 cache write [legacy] ---
 # Approves: if [ -n "$AIMI_CLI" ]; then printf '%s\n' "$AIMI_CLI" > "<config>/aimi-engineering-cli-path.tmp" && mv "<config>/aimi-engineering-cli-path.tmp" "<config>/aimi-engineering-cli-path" && chmod 600 "<config>/aimi-engineering-cli-path"; fi
 if echo "$COMMAND" | grep -qE "^if \\[ -n \"\\\$AIMI_CLI\" \\]; then printf '%s\\\\n' \"\\\$AIMI_CLI\" > \"${CONFIG_DIR_RE}/aimi-engineering-cli-path\\.tmp\" && mv \"${CONFIG_DIR_RE}/aimi-engineering-cli-path\\.tmp\" \"${CONFIG_DIR_RE}/aimi-engineering-cli-path\" && chmod 600 \"${CONFIG_DIR_RE}/aimi-engineering-cli-path\"; fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 10: WORKTREE_MGR Layer 2 cache write [legacy] ---
 # Approves: if [ -n "$WORKTREE_MGR" ]; then printf '%s\n' "$WORKTREE_MGR" > "<config>/aimi-engineering-worktree-path.tmp" && mv "<config>/aimi-engineering-worktree-path.tmp" "<config>/aimi-engineering-worktree-path" && chmod 600 "<config>/aimi-engineering-worktree-path"; fi
 if echo "$COMMAND" | grep -qE "^if \\[ -n \"\\\$WORKTREE_MGR\" \\]; then printf '%s\\\\n' \"\\\$WORKTREE_MGR\" > \"${CONFIG_DIR_RE}/aimi-engineering-worktree-path\\.tmp\" && mv \"${CONFIG_DIR_RE}/aimi-engineering-worktree-path\\.tmp\" \"${CONFIG_DIR_RE}/aimi-engineering-worktree-path\" && chmod 600 \"${CONFIG_DIR_RE}/aimi-engineering-worktree-path\"; fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 9x: AIMI_CLI Layer 2 cache write [new XDG] ---
 # Approves: if [ -n "$AIMI_CLI" ]; then printf '%s\n' "$AIMI_CLI" > "<aimi-dir>/cli-path.tmp" && mv "<aimi-dir>/cli-path.tmp" "<aimi-dir>/cli-path" && chmod 600 "<aimi-dir>/cli-path"; fi
 if echo "$COMMAND" | grep -qE "^if \\[ -n \"\\\$AIMI_CLI\" \\]; then printf '%s\\\\n' \"\\\$AIMI_CLI\" > \"${AIMI_DIR_RE}/cli-path\\.tmp\" && mv \"${AIMI_DIR_RE}/cli-path\\.tmp\" \"${AIMI_DIR_RE}/cli-path\" && chmod 600 \"${AIMI_DIR_RE}/cli-path\"; fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 10x: WORKTREE_MGR Layer 2 cache write [new XDG] ---
 # Approves: if [ -n "$WORKTREE_MGR" ]; then printf '%s\n' "$WORKTREE_MGR" > "<aimi-dir>/worktree-path.tmp" && mv "<aimi-dir>/worktree-path.tmp" "<aimi-dir>/worktree-path" && chmod 600 "<aimi-dir>/worktree-path"; fi
 if echo "$COMMAND" | grep -qE "^if \\[ -n \"\\\$WORKTREE_MGR\" \\]; then printf '%s\\\\n' \"\\\$WORKTREE_MGR\" > \"${AIMI_DIR_RE}/worktree-path\\.tmp\" && mv \"${AIMI_DIR_RE}/worktree-path\\.tmp\" \"${AIMI_DIR_RE}/worktree-path\" && chmod 600 \"${AIMI_DIR_RE}/worktree-path\"; fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 9z: AIMI_CLI Layer 2 cache write, current _aimi_cfg form ---
@@ -390,36 +393,33 @@ fi
 # The write grew an _aimi_cfg temp variable and an mkdir -p; Pattern 9x above
 # still matches the older prefix-free spelling.
 if echo "$COMMAND" | grep -qE "^if \\[ -n \"\\\$AIMI_CLI\" \\]; then _aimi_cfg=\"${AIMI_DIR_RE}\"; mkdir -p \"\\\$_aimi_cfg\" && printf '%s\\\\n' \"\\\$AIMI_CLI\" > \"\\\$_aimi_cfg/cli-path\\.tmp\" && mv \"\\\$_aimi_cfg/cli-path\\.tmp\" \"\\\$_aimi_cfg/cli-path\" && chmod 600 \"\\\$_aimi_cfg/cli-path\"; fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 10z: WORKTREE_MGR Layer 2 cache write, current _aimi_cfg form ---
 # (pairs with 9z above; 10y below is the unpaired mkdir pattern and predates both)
 if echo "$COMMAND" | grep -qE "^if \\[ -n \"\\\$WORKTREE_MGR\" \\]; then _aimi_cfg=\"${AIMI_DIR_RE}\"; mkdir -p \"\\\$_aimi_cfg\" && printf '%s\\\\n' \"\\\$WORKTREE_MGR\" > \"\\\$_aimi_cfg/worktree-path\\.tmp\" && mv \"\\\$_aimi_cfg/worktree-path\\.tmp\" \"\\\$_aimi_cfg/worktree-path\" && chmod 600 \"\\\$_aimi_cfg/worktree-path\"; fi\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 10y: mkdir -p for new XDG aimi config dir ---
 # Approves: mkdir -p <aimi-dir>
 if echo "$COMMAND" | grep -qE "^mkdir -p \"?${AIMI_DIR_RE}\"?\$"; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 11: AIMI_CLI Layer 3 per-project fallback ---
+# Patterns 11 and 12 read a path from a file of the project, so they hold only
+# as a whole command: beside a call, that file would name the program it runs.
 # Approves: if [ -z "$AIMI_CLI" ] && [ -f .aimi/cli-path ] && [ -x "$(cat .aimi/cli-path)" ]; then AIMI_CLI=$(cat .aimi/cli-path); fi
-if echo "$COMMAND" | grep -qE '^if \[ -z "\$AIMI_CLI" \] && \[ -f \.aimi/cli-path \] && \[ -x "\$\(cat \.aimi/cli-path\)" \]; then AIMI_CLI=\$\(cat \.aimi/cli-path\); fi$'; then
-  echo "$ALLOW"
-  exit 0
+if [ -z "$MULTILINE" ] && echo "$COMMAND" | grep -qE '^if \[ -z "\$AIMI_CLI" \] && \[ -f \.aimi/cli-path \] && \[ -x "\$\(cat \.aimi/cli-path\)" \]; then AIMI_CLI=\$\(cat \.aimi/cli-path\); fi$'; then
+  return 0
 fi
 
 # --- Pattern 12: WORKTREE_MGR Layer 3 per-project fallback ---
 # Approves: if [ -z "$WORKTREE_MGR" ] && [ -f .aimi/cli-path ]; then WORKTREE_MGR=$(dirname "$(dirname "$(cat .aimi/cli-path)")")/skills/git-worktree/scripts/worktree-manager.sh; if [ ! -x "$WORKTREE_MGR" ]; then WORKTREE_MGR=""; fi; fi
-if echo "$COMMAND" | grep -qE '^if \[ -z "\$WORKTREE_MGR" \] && \[ -f \.aimi/cli-path \]; then WORKTREE_MGR=\$\(dirname "\$\(dirname "\$\(cat \.aimi/cli-path\)"\)"\)/skills/git-worktree/scripts/worktree-manager\.sh; if \[ ! -x "\$WORKTREE_MGR" \]; then WORKTREE_MGR=""; fi; fi$'; then
-  echo "$ALLOW"
-  exit 0
+if [ -z "$MULTILINE" ] && echo "$COMMAND" | grep -qE '^if \[ -z "\$WORKTREE_MGR" \] && \[ -f \.aimi/cli-path \]; then WORKTREE_MGR=\$\(dirname "\$\(dirname "\$\(cat \.aimi/cli-path\)"\)"\)/skills/git-worktree/scripts/worktree-manager\.sh; if \[ ! -x "\$WORKTREE_MGR" \]; then WORKTREE_MGR=""; fi; fi$'; then
+  return 0
 fi
 
 # --- Pattern 13: AIMI_CLI fail-loud guard ---
@@ -429,15 +429,13 @@ fi
 # deliberate: `word` in ${VAR:?word} IS expanded when VAR is unset, so a pattern
 # admitting arbitrary text there would auto-approve command substitution.
 if echo "$COMMAND" | grep -qE '^: "\$\{AIMI_CLI:\?AIMI_CLI is empty — re-resolve via cat ~/\.config/aimi/cli-path in this Bash call\}"$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 14: WORKTREE_MGR fail-loud guard ---
 # Same literal-only rule as Pattern 13 above.
 if echo "$COMMAND" | grep -qE '^: "\$\{WORKTREE_MGR:\?WORKTREE_MGR is empty — re-resolve via cat ~/\.config/aimi/worktree-path in this Bash call\}"$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Pattern 14b: WORKTREE_MGR fail-loud guard, existence-checking form ---
@@ -458,9 +456,36 @@ fi
 # a-chained-command" case checks. Anchoring both ends is what keeps a real
 # `; rm -rf /` after the same prefix refused.
 if echo "$COMMAND" | grep -qE '^: "\$\{WORKTREE_MGR:\?WORKTREE_MGR is empty — re-resolve via cat ~/\.config/aimi/worktree-path in this Bash call\}"; \[ -x "\$WORKTREE_MGR" \] \|\| \{ echo "WORKTREE_MGR is stale: \$WORKTREE_MGR does not exist — re-run check-version --quiet --fix" >&2; exit 1; \}$'; then
-  echo "$ALLOW"
-  exit 0
+  return 0
 fi
 
 # --- Everything else — normal permission prompt ---
+return 1
+}
+
+# --- The decision, for the whole command ---
+# Blank lines and comments run nothing. Only a space or a tab may precede the
+# `#`: after a carriage return or any other blank the shell reads a word, not a
+# comment. The first line that is not recognised ends the check, so a long
+# script of something else costs one line.
+MULTILINE=""
+case "$COMMAND" in
+  *$'\n'*) MULTILINE=1 ;;
+esac
+
+TAB=$'\t'
+approved=""
+while IFS= read -r line || [ -n "$line" ]; do
+  indent="${line%%[! $TAB]*}"
+  text="${line#"$indent"}"
+  case "$text" in
+    ''|'#'*) continue ;;
+  esac
+  line_is_approved "$line" || exit 0
+  approved=1
+done <<< "$COMMAND"
+
+if [ -n "$approved" ]; then
+  echo "$ALLOW"
+fi
 exit 0

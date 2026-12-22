@@ -25,12 +25,15 @@ echo "PHASE_ID_VERDICT=AUTHORABLE"
 
 **Step 3 — picker mode: one AskUserQuestion.** Present exactly one AskUserQuestion, naming the requested id and `featureSlug`, with two options — the same compact two-option shape the `### Scope-Context Classification (Inline Fallback)` gate below uses, and for the same reason: this is a recovery fork, not the primary surface for authoring a phase cut.
 
-```
-Author it — add phase <id> to <featureSlug>'s roadmap and expand it now
-Stop — leave the roadmap unchanged
+```choice
+What changes for you: phase <id> is not in the roadmap for <featureSlug>, so either you add it and plan it now or the roadmap stays as it is.
+Should phase <id> be added to the roadmap?
+Options:
+Author it (Recommended) — You named this phase, so adding it is what you asked for, and it is planned right away. If wrong, the roadmap holds a phase you did not need; cancelling that phase later undoes it.
+Stop — The roadmap stays exactly as it is and nothing is written. If wrong, the phase you meant to add is still missing; run the plan again with that phase to add it.
 ```
 
-Compose the question in the reader's own language per the Adaptive Language Rule referenced at the top of this section — `${CLAUDE_PLUGIN_ROOT}/commands/references/user-communication.md`, where the `${CLAUDE_PLUGIN_ROOT}` prefix is required because it is the only form `install.sh` rewrites to `${AIMI_PLUGIN_DIR}` for OpenCode. Both option labels are shapes, not strings.
+The block is an English template: translate it into the reader's own language at run time per the Adaptive Language Rule referenced at the top of this section — `${CLAUDE_PLUGIN_ROOT}/commands/references/user-communication.md`, where the `${CLAUDE_PLUGIN_ROOT}` prefix is required because it is the only form `install.sh` rewrites to `${AIMI_PLUGIN_DIR}` for OpenCode. The two option labels are shapes, not strings, and the branch keys below follow whatever the labels are translated to.
 
 **Step 4 — on Stop.** Fall through to the report this outcome already had — `Phase [PHASE_OVERRIDE] not found in [featureSlug]'s roadmap.` — and STOP. Nothing is written.
 

@@ -9750,7 +9750,7 @@ test_forge_account_select_registered_in_help_and_dispatcher() {
   # would cd out of the git repository the caller is standing in.
   local dispatcher_line find_root_line
   dispatcher_line=$(grep -n 'forge-account-select) shift; cmd_forge_account_select' "$CLI" | head -1 | cut -d: -f1)
-  find_root_line=$(grep -n '^  find_aimi_root$' "$CLI" | head -1 | cut -d: -f1)
+  find_root_line=$(grep -nE '^  find_aimi_root( "\$@")?$' "$CLI" | head -1 | cut -d: -f1)
   local position="late"
   if [ -n "$dispatcher_line" ] && [ -n "$find_root_line" ] && [ "$dispatcher_line" -lt "$find_root_line" ]; then
     position="early"

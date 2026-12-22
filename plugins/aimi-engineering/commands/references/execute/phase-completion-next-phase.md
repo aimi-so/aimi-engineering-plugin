@@ -25,11 +25,12 @@ ROADMAP_SWEEP_REPORT=$($AIMI_CLI roadmap-sweep "$FEATURE")
 The phase named here is whichever one `roadmap-get --next-eligible` selects, and that is **not necessarily the lowest-numbered** eligible phase: the verb ranks dependency-eligible candidates by remaining work first — every candidate with pending stories ahead of every candidate without — and only then by ascending id. A phase whose stories are all complete is therefore offered *after* a higher-numbered phase that still has work, even though its id is lower. When every eligible candidate has work the ordering collapses to ascending id, which is why this offer is unchanged for the common case. Do not reword this prompt to promise the "next" or "lowest" phase.
 
 - **Interactive mode** (`$AIMI_CLI detect-interactivity` = `picker`): use **AskUserQuestion** with exactly two options:
-  ```
+  ```choice
+  What changes for you: phase [PHASE_ID] is done, and planning phase [NEXT_PHASE_ID] now carries on into it in this session, while planning it later ends the session here.
   Phase [PHASE_ID] is complete. Plan phase [NEXT_PHASE_ID] now?
-
-  A — Plan it now
-  B — Plan it later
+  Options:
+  A — Plan it now (Recommended) — Carries straight on into planning phase [NEXT_PHASE_ID] after the report, which is what an unattended run does. If wrong, you start planning before reviewing this phase; planning only writes the next phase's task list, so nothing is built yet.
+  B — Plan it later — Ends the session after the report, and the roadmap and this phase's saved notes stay on disk so a new session loses nothing. If wrong, the next phase waits; resume with /clear, then /aimi:plan --phase [NEXT_PHASE_ID].
   ```
   **Option A:** set `NEXT_PHASE_HANDOFF=$NEXT_PHASE_ID` (consumed after Step 5's report — see below).
   **Option B:** report `"Resume with: /clear, then /aimi:plan --phase [NEXT_PHASE_ID]"` (the roadmap and this phase's handoff are on disk, so a fresh session loses nothing) and end the session after Step 5's report.

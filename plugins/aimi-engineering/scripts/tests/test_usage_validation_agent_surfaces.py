@@ -396,14 +396,24 @@ def test_agent_only_answer_keeps_agent_charters_and_records_the_usage_skip(tmp_p
 # --- text and wiring -----------------------------------------------------------
 
 
+def _size_budget(relpath):
+    """The step's byte budget from command-size-baseline.txt, 16384 when it has no line."""
+    baseline = ROOT / "scripts" / "command-size-baseline.txt"
+    for line in baseline.read_text(encoding="utf-8").splitlines():
+        fields = line.split("\t")
+        if len(fields) >= 2 and fields[0] == relpath:
+            return int(fields[1].split("#")[0].strip())
+    return 16384
+
+
 def test_agent_surfaces_text_question_and_agent_mode_line():
     lines = TEXT.splitlines()
     assert lines[0] == "# Execute: Usage Validation Agent Surfaces"
     assert "> Loaded by `commands/execute.md` when its `Applies when:` condition holds." in TEXT
     assert "Artifact Language Rule" in lines[3] and "user-communication.md" in lines[3]
-    assert len(TEXT.encode("utf-8")) <= 16384
-    for needle in ("Use **AskUserQuestion**", "lettered options", "an Other escape hatch", "**A. not an agent surface**",
-                   "a decline or silence is A", "`not-applicable`", "**B. it is one**", "sanitization.md` Base Rules",
+    assert len(TEXT.encode("utf-8")) <= _size_budget("references/execute/usage-validation-agent-surfaces.md")
+    for needle in ("Use **AskUserQuestion**", "```choice", "A — Not an agent tool (Recommended)", "B — It is an agent tool",
+                   "a decline or silence is A", "`not-applicable`", "Other — Type what the tool is", "sanitization.md` Base Rules",
                    "agent surface declared by the person, not in the plan: <answer>",
                    "agent-mode: agent-surface auto-recorded unable-to-evaluate",
                    "agent surface touched in <files> but not declared", "ask nothing",

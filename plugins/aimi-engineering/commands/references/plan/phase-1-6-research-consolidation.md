@@ -26,6 +26,9 @@ Merge all findings into a structured consolidation with these sections:
 3. **File References** — Concrete file paths relevant to the feature, grouped by concern (schema, backend, UI, config)
 4. **Learnings** — Institutional knowledge from `.aimi/solutions/`: gotchas, past mistakes, proven approaches
 5. **External Insights** — Best practices and framework guidance from external research (empty if Phase 1.5b was skipped)
+6. **Single-Item Readers** — the readers of "the one" of something the change makes several (`${CLAUDE_PLUGIN_ROOT}/commands/references/single-item-readers.md`), copied from the `## Single-Item Readers` section of each codebase research file in `allResearchPaths`, never summarized. Write one line per reader as the file has it, with ` | source: <basename>` appended, after sanitizing `reads:` and `why:` as that file says (newlines, `$(` and backticks stripped, each cut to 200 characters). A `Partial:` line is copied and sanitized the same way, with the same ` | source: <basename>`. A section holding `None` gives the line `None (checked: <basename>)`. A codebase research file with no such section gives `Not checked: <basename>`, which is what a file written before this rule, or without its path, leaves.
+
+**Section 6 is read from the file, not the summary.** It is the second exception to the trust-the-summary rule, beside the measure blocks below: the section lives in the research file body and never in the Task summary, so open each codebase research file in `allResearchPaths`, fresh or reused, and copy it from there.
 
 **Re-execute every measure block.** A number a researcher wrote is not evidence
 until this step re-derives it. The three research agents' Structured Findings
@@ -103,10 +106,11 @@ tagging rule in section 2 without needing a judgement call:
 
 **Step 3 — 20-OQ aggregate cap.** Conflict-escalations share the same 20-OQ aggregate cap as Phase 1.8 researcher OQs. Conflict-escalations have **lower priority** — they are appended to the researcher OQ list after all Phase 1.8 OQs for priority purposes. If the combined total (Phase 1.8 OQs + remaining conflict-escalations) exceeds 20, emit the overflow warning listing the anchors of dropped `researchConflict:<n>` entries; those conflicts are silently deferred.
 
-**Step 4 — Sanitize and prompt.** For each un-capped escalated item:
-- Sanitize the conflict text: strip newlines, remove any `$(` sequences, remove backtick characters, and truncate to 500 characters (same regime as Phase 1.8 OQ sanitization).
-- Call AskUserQuestion with header `Conflict · researchConflict:<n>` (e.g., `Conflict · researchConflict:1`) so the user knows exactly what they are deciding on.
-- Record the resolution in `oqDecisions[]` with `anchor: researchConflict:<n>` and `source: researchConflict`.
+**Step 4 — Sanitize, sort and prompt.** For each un-capped escalated item:
+- Sanitize the conflict text first: strip newlines, remove any `$(` sequences, remove backtick characters, and truncate to 500 characters (same regime as Phase 1.8 OQ sanitization). This runs before the rewrite below.
+- Sort every item before asking, per `commands/references/user-communication.md` § Ask or Decide (the three conditions and the always-asked topics). Before the first question, show one `Decided without asking` list in chat, in the reader's language, with one line per decided item (what, the answer, the reason); a contested item becomes a question. Record each decided item in `oqDecisions[]` with `anchor: researchConflict:<n>`, `source: researchConflict` and `resolution: "decided: <short English label>"`.
+- Call AskUserQuestion for every remaining item, written per `commands/references/user-communication.md` § Impact-First Choices: the header names the topic in at most 12 characters, the text opens with what changes for the user, and the conflict's anchor and research file sit on a last line beginning `Source:`. The conflict text is rewritten into that shape, not relayed as written.
+- Record the chosen option's short English label as the resolution in `oqDecisions[]` with `anchor: researchConflict:<n>` and `source: researchConflict`.
 
 **Agent-mode fallback:** when `INTERACTIVE_MODE=agent`, auto-defer all escalated items with reason `agent-mode auto-defer` — do not block, do not prompt. Emit exactly one log line:
 

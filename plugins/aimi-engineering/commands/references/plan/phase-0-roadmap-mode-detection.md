@@ -89,7 +89,7 @@ Both escape hatches belong in that same message. A refusal that says only what d
 **Multiple roadmaps found** (`ROADMAP_GLOB_COUNT` > 1, and the exact-match fast path above did not resolve one): the candidates are the slugs the traversal already collected in `ROADMAP_CANDIDATE_SLUGS`. For each one, run `$AIMI_CLI roadmap-eligible --feature <slug>` and take three numbers off the payload — `.phases | length`, `[.phases[] | select(.status == "completed")] | length` and `[.phases[] | select(.status == "cancelled")] | length` — then offer them via **AskUserQuestion**:
 
 ```
-Multiple large-scope features have an active roadmap. Which one is /aimi:plan continuing?
+What changes for you: the roadmap you pick decides which feature's next phase this plan works on. Which roadmap should /aimi:plan continue?
 A — <featureSlug1> (<total> phases, <completed> completed[, <cancelled> cancelled])
 B — <featureSlug2> (<total> phases, <completed> completed[, <cancelled> cancelled])
 ...

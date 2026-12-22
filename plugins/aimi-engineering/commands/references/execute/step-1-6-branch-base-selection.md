@@ -41,11 +41,12 @@ A prompt is needed when **all four** of the following are true:
 
 Use **AskUserQuestion** with the following options:
 
-```
+```choice
+What changes for you: [branchName] either starts with the unmerged work already on [current_branch] or starts clean from [DEFAULT_BRANCH], and that decides what this run's branch contains.
 Which branch should be used as the base for [branchName]?
-
-A — Stack on current branch ([current_branch])
-B — Use default branch ([DEFAULT_BRANCH])
+Options:
+A — Stack on current branch (Recommended) — Keeps the unmerged work on [current_branch], which is what a run with no question does. If wrong, [branchName] carries commits you did not mean to include; creating the branch again from [DEFAULT_BRANCH] undoes it.
+B — Use default branch — Starts [branchName] from [DEFAULT_BRANCH] without that unmerged work. If wrong, the work is missing from this run's branch; it is still on [current_branch] and can be merged in later.
 Other — Specify a base branch
 ```
 

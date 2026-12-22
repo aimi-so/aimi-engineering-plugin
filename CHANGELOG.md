@@ -2,6 +2,152 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Fixed
+- Codex sessions keep the CLI path in the project even when the global configuration is read-only. Cache writes stop at the first filesystem error.
+- Codex can reuse an explicit choice of configured models or parent settings within the authorized conversation. A restricted profile no longer causes repeated model discovery errors.
+- Plan summaries show repository order. Codex reports implementation, story verification and final usage validation separately across split projects.
+- CLI help separates skipped verification (reason required) from passed and failed verdicts.
+
+## [1.177.1] - 2026-12-16
+
+The hook that approves the plugin's own CLI lines now looks at every line of a command. One recognised line used to approve the whole command, so anything standing beside it ran without the permission check.
+
+### Security
+- `hooks/auto-approve-cli.sh` approves a command only when every line of it is approved on its own. Its patterns were `grep` calls anchored with `^` and `$`, which grep applies to each line, so a block holding one resolution line was approved whatever the other lines did.
+- A verb that is meant to prompt (`patch-metadata`, `deps-recipe-record`, `usage-recipe-record`, `archive-stale-tasks`, the `forge-*` writes) now prompts under the resolution one-liner too, not only alone.
+- A call to an approved verb is refused approval when it carries, outside quotes, a single `&` or a parenthesis (zsh runs the command in `=(cmd)` and `*(e:cmd:)`), or anywhere a `${...}` that is not a plain `${NAME}`, `$'...'`, a quote left open or a backslash at the end of the line.
+- The line that reads the CLI path from the project's own `.aimi/cli-path` is approved only as a whole command, never beside another line.
+
+### Changed
+- Blocks that resolve the CLI and then do something the hook does not know, such as keep a result in a variable or print it, are no longer approved by the hook and go through the normal permission check. The resolution one-liner followed by approved calls is still approved.
+
+## [1.177.0] - 2026-12-16
+
+/aimi:plan now lists the code that reads "the one" of something a change makes several, and names the story that changes each piece. Code written for one item kept reading the first one after a feature allowed several, nothing in the plan pointed at it, and the second instance was left out with no failing check.
+
+### Added
+- `commands/references/single-item-readers.md`, the one rule for the `## Single-Item Readers` section: the signals that code assumes one item (a query returning one record, a fixed value such as `PRIMARY`, a unique index on the parent's key, a singular name), the data-flow step from each write to every read, the classes `all`, `primary-only` and `undecided`, and the locked line `- <path>:<line> | project: | reads: | class: | why:`. `None` means the check ran and found no reader; a missing section means it did not run; a last line `Partial: <what was not opened>` says the researcher left files unopened. An `undecided` reader is also asked as a research question with no `name:` field, so no name search can settle it, and readers that one answer settles share one question, listed on nested `also:` lines, so they take one place in the gate's 20.
+- The codebase researcher writes that section when its prompt carries `SINGLE_ITEM_RULES`, the absolute path of the rules file, and writes no section without it. `/aimi:plan`, `/aimi:brainstorm` and the task-planner skill resolve the path beside the CLI and pass it on every run.
+- Concern 10 of the cross-story auditor, Single-item readers left out: a reader of class `all` that no staged story names in `implementation.files` or `tasks[]` becomes an `unresolved[]` item, never a patch.
+- `scripts/tests/test_single_item_readers.py`, which pins each link and runs the resolution block under bash and zsh.
+
+### Changed
+- Phase 1.6 copies the section, from the research file and not the summary, as a sixth consolidation section, Single-Item Readers, with a `Not checked` line for a file that has none and the `Partial:` line of a file that has one. The task-planner skill's consolidation does the same and gives every `all` reader a story.
+- Phase 3b.5 names the outline entry that changes each reader of class `all` or `undecided`, beside the lifecycle stages, and the Phase 3c gate shows those lines, the readers of one owner joined on one line and each reader with no owner on its own. A list that is partial or was never checked says so there. Agent mode logs `[warn] single-item reader <path>:<line> has no outline entry` and the same two notes. Answering at the gate that a stage or a reader is not needed is now recorded (`outline:edit:not-needed`) and kept on every later render; before, the line came back as `none`. The owning story's expander receives the reader in `<owned_stages>` and puts its file in `implementation.files` and its change in `tasks[]`.
+- The spec-flow analyzer names the listed readers under the Used stage and does not ask about them again.
+
+## [1.176.0] - 2026-12-15
+
+/aimi:plan now walks each thing a feature creates to the end of its life and asks who performs every stage no source answers. A plan could cover how something is created and stop there: when a feature turned one thing into several, nobody asked how the second one gets filled, every later check inherited the gap, and a phase closed with that step missing.
+
+### Added
+- The spec-flow analyzer's Phase 1b, Lifecycle Walk: for each thing the feature creates or multiplies and the product keeps (a record, an entity, a slot, a setting), who fills it and on which event, what happens when its data changes later, who uses it and how it ends. When one thing becomes several, the second instance is walked on its own. A sentence that says how something happens without saying who performs it is a premise to ask about, not a fact. Every unanswered stage is an entry of the critical-questions list opening with the tag `[Lifecycle]`, asked as behaviour, and rated `Critical` when leaving it undone leaves data empty or wrong. An output, a view or a format is rebuilt on every request and is not walked, so a feature that keeps nothing new gets no lifecycle question.
+- Phase 3b.5, Ownership Check (`commands/references/plan/phase-3b5-ownership.md`): before the outline gate, every lifecycle stage gets the outline entry that builds it, `not needed`, or `none`. The gate shows the list on every render, outside the ten-line warning cap, and agent mode logs `[warn] lifecycle stage <anchor> has no outline entry`. The owning story's expander receives its stages in an `<owned_stages>` block and writes an acceptance criterion for each.
+- `scripts/tests/test_spec_flow_lifecycle.py`, which pins each link from the analyzer to the expander.
+
+### Changed
+- Phase 2.4 holds a `[Lifecycle]` question back whatever kind the extractor returned, so a name search never closes it, and counts it as `lifecycle` in its log line.
+- Phase 2.5 always asks a `[Lifecycle]` question rated `Critical`, and `user-communication.md` § Ask or Decide lists it among the questions that are never decided without asking. One rated `Important` or `Nice-to-have` is sorted like any other entry and may be decided, so a long walk does not crowd the other questions out of the gate's 20; its stage still gets an owner in Phase 3b.5. The tag is dropped from what the user sees and kept in the recorded text.
+- `phase-3c-outline-gate.md` grew past the shared ceiling and carries its own budget line, 20480.
+
+## [1.175.1] - 2026-12-14
+
+Workers spawned by /aimi:execute now wait for slow commands with a deadline and stop the processes they started before they answer. A run had left fifteen shells looping for up to nineteen hours on waits that could never end, which kept workers stuck until they timed out.
+
+### Fixed
+- `skills/story-executor/references/long-running-commands.md` holds the one copy of how a worker waits and cleans up. Every wait has a deadline; a worker never waits on a process by its name or command line (`pgrep -f "<pattern>"` matches the waiting shell itself); before answering it stops each process it started, by recorded PID only, and leaves the orchestrator's dev server, browser session and `usage-spawn` processes running. It also says that zsh does not split an unquoted `$VAR` into words.
+- All four kinds of worker read it: the story executor (item 4 of Project Guidelines, plus a checklist line), the reconcile worker, and the usage fix round and finalize step, whose inline prompts now pass it as `LONG_RUNNING_RULES`.
+- `aimi-agent-consumer-validator` reports `channel.entry` and `channel.stateRead` as plain commands, the form `usage-recipe-record` accepts, runs from the charter's `dir` instead of `cd <dir>;`, and leaves `channel` out, never `null`, when the channel works only as a compound command. A first verdict had reported an entry holding `;`, which the recipe then refused.
+
+### Added
+- `scripts/tests/test_long_running_commands.py`, which pins the file, its four readers, and that the executor model is spawned from those four sites only.
+
+## [1.175.0] - 2026-12-14
+
+A plan now records how much its cross-story audit changed: how many patches the auditor proposed, how many landed and on which fields, how many were dropped and why, and how many findings it left open. Before this, the counts lived only in the staging directory that the merge deletes, so no finished plan could say what its audit had caught.
+
+### Added
+- `metadata.auditSummary`, an optional object of counts on every file of a plan: `stories`, `proposed`, `applied`, `appliedByField`, `dropped`, `droppedByReason`, `capped`, `unresolved` and `storiesChanged`. `story-merge` writes it; `/aimi:plan` Phase 4 never does. It is absent for a single-story plan, an audit that failed (`metadata.auditOpen` already marks that one) and every plan merged before this release.
+- `apply-audit-patches` stamps those counts as `summary` into `audit-result.json` on every apply run. They hold only numbers, field names from its allowlist and its own drop reasons, never text the auditor wrote, and a `summary` the auditor put in the file itself is replaced. `unresolved` counts the auditor's own open findings; the cap notice the verb appends is counted by `capped`.
+- `story-merge` reads the summary with `read_audit_summary` and rebuilds it from closed key sets. A malformed one (a count that is not a non-negative integer, a field outside the allowlist, a reason that is not a plain name) is left out whole and silently, and never refuses the merge. A summary left in a directory that now holds one story is ignored.
+- `summary` tests in `scripts/tests/test_audit_patches.py` and `auditSummary` tests in `scripts/tests/test_story_merge.py`, including one that feeds the reader exactly what the verb wrote.
+
+### Changed
+- None of the 96 recorded `story_merge_cases` carries a `summary`, so every one replays unchanged and `golden_from_jq.json` is untouched.
+
+## [1.174.0] - 2026-12-11
+
+A visual story of a plan with prototypes now names the one prototype screen it is built from, and the plan checks that the screen exists before the story is merged. A large original prototype stays in the plan and is sliced per screen instead of being dropped, and a derived prototype is kept apart from the original it derives from.
+
+### Added
+- `verification.prototypeView`, an optional `{path, anchor}` on a `visual` story: `path` an entry of `metadata.prototypePaths`, `anchor` one kind-tagged line (`view`, `id`, `tab` or `heading`) that `index-prototype-anchors` prints for that file. Rule R31 of `validate-tasks` (`scripts/prototype_view.py`) makes a malformed or unresolvable one an error, one line per defect, and only warns for a visual story with no `prototypeView` in a plan that carries `metadata.prototypePaths`. An anchor resolves exactly when `extract-prototype-sections --anchors` prints a slice for it.
+- `validate-staging --prototype-path <path>`, repeatable and confined to the project. With it, a staged story carrying `prototypeView` is checked against those paths, and a visual story without one is a finding while some given file has an anchor to name. Without the flag the report is unchanged. Phase 3d step 2b passes the original prototypes so a finding feeds the existing retry loop.
+- `metadata.prototypeDerived`, the optional list of `AIMI_ROOT`-relative paths of prototypes the brainstorm marks `role: visual`, omitted when empty. R31 refuses a `prototypeView` that names one.
+- `role` (`structure` or `visual`) and `derivedFrom` keys on a `prototype:` frontmatter entry written by `/aimi:brainstorm`, so a reskin or generated rebuild is recorded with the original it derives from. A brainstorm with no `role` means every prototype is its own original.
+- The story expander receives a per-file `prototype_view_index` block, sets `verification.prototypeView` from it and writes structural layout criteria for the screen and its page frame, each citing `(prototype: <path> §<anchor>)`.
+- `scripts/tests/test_prototype_view.py`, `test_prototype_derived.py`, `test_validate_staging_prototype_path.py` and `test_expander_prototype_view.py`.
+
+### Changed
+- An original prototype over the 200 KB inline cap stays in `metadata.prototypePaths` as a path and Phase 3d slices it per screen from the file on disk, where before it was recorded in `metadata.prototypeDropped`. The cap removes derived blocks first. Screens offered to an expander come from originals only.
+- The `validate-tasks` golden replay ignores the one new R31 warning line, and `golden_from_jq.json` is untouched.
+
+## [1.173.0] - 2026-12-10
+
+/aimi:plan now checks each outline entry's repository against the child repositories of a layout whose `.aimi` root is not a git repository, writes one tasks file when a full-stack merge there involves a single repository, and offers to move an earlier plan's tasks files into the archive before the merge. The pass that reads a verify's variables no longer mistakes a single-quoted `$x` inside a `$( )` for a read.
+
+### Added
+- `validate-outline` takes `--root-is-git true|false` and, for a root that is not a git repository, `--repositories` with the child repositories bash found (`_child_repositories`). Each entry's `project` must name one of them: a missing project, one outside the set or `.` is a `bad-repository` error, and a root with no child repository is one `no-repositories` error. The report carries `outline_repositories` (`{idx: repository}`) in that case only; a git root behaves as before. `outline-shift` re-expands a kept entry whose `project` changed.
+- `validate-staging` reports a staged story whose `project` differs from its outline entry's (`project_mismatch_findings`, with `--outline`) and a story `project` of `.` in a root that is not a git repository (it names no repository there). Both go through `rm_sanitize`, and the Phase 3d retry re-expands the story.
+- `merge-shape --staging-dir <dir> --output <path>`, a read-only verb that reports what a full-stack merge would write: `{rootIsGit, projects[], split, collapse, stale[]}`, where each stale entry names an earlier tasks file of the same feature with its story and completed-story counts. It is in Pattern 2 of `hooks/auto-approve-cli.sh`.
+- `archive-stale-tasks --staging-dir <dir> --output <path> [--path <file>]...`, which moves the files `merge-shape` lists, and the lock beside each, into `.aimi/archive/` through `tasks.archive_move`. It never deletes, gives a name already in the archive a numeric suffix, and refuses a `--path` that `merge-shape` would not list. Both verbs read one lister, `stale_tasks_files`.
+- Phase 3e of `/aimi:plan` runs `merge-shape` once before the merge (`MERGE_SHAPE_JSON`) and, when earlier files would shadow the new plan, asks before archiving them. Agent mode lists them and stops, moving nothing.
+- The outline gate names each entry's repository in a non-git root and asks once when only one repository takes part; agent mode prints `[plan] one repository takes part (non-interactive): <repository>`.
+- `scripts/tests/test_merge_shape.py`, and new cases in `test_outline_contract.py`, `test_story_merge.py`, `test_tasks.py`, `test_plan_wiring.py` and `test_auto_approve_cli.py`.
+- `docs/dev/planning-verbs.md` gains `### Repository-aware planning`, which ties the repository check, the single-repository merge and the merge shape together and points to each verb's own section.
+
+### Changed
+- `story-merge --split full-stack` in a root that is not a git repository, over stories that all name one project other than `.`, writes the single `--output` file and prints `{merged, stories}` instead of a frontend and backend pair that `/aimi:execute` cannot route to a repository. `cmd_story_merge` always passes `--root-is-git true|false` from `_root_is_git`, `story_merge.py` decides in `single_repository_merge` and never calls git, and a git root keeps its pair byte for byte. The `side-um-projeto` and `side-um-projeto-barra` golden cases were re-recorded by replaying their input.
+- Phase 3e passes neither `--split` nor `--phase-aware` when `merge-shape` reports `collapse`, and passes `--feature` and `--phase` instead in roadmap mode. Its Flag rules and Return Contract name the `{merged, stories}` shape a full-stack call can return.
+- The expander prompt and the Phase 3d prep blocks hand each entry its own repository as the story's `project` in a non-git root, whatever the number of child repositories.
+- The refusals of `/aimi:execute` for an unroutable frontend and backend pair (`step-0-9-split-flow.md`, `step-1-7-phase-container.md`, `aimi-cli.sh`) name a working path: re-run `/aimi:plan` for the phase, and when the pair on disk already has every story naming one repository, delete or move the stale pair so the single file is used.
+
+### Fixed
+- `verify_reads` scans the body of a `$( )` opened inside double quotes as a fresh command, so a single-quoted `$x` there is no longer reported as a read and a `)` inside single quotes no longer closes the substitution. Backticks, `$(( ))` and an unterminated `$( )` read as before.
+
+## [1.172.0] - 2026-12-03
+
+Brainstorm and plan check each doubt a researcher left against the file it cited before they ask it, so the user is asked only about what a quick read-only check could not settle, and is shown what was settled so it can be contested.
+
+### Added
+- `research-oq-check <research-file>`, a read-only verb (`scripts/research_oq.py`) that reads the `## Open Questions` section of one research file and checks each doubt's name against the cited file and then against the project. It answers one status per doubt (`settled`, `contradicted`, `not-found`, `refused`, `not-checkable`) with the `path:line` it read or what it tried, and only `settled` closes a doubt. It writes nothing, starts no subprocess and is approved without a prompt (`hooks/auto-approve-cli.sh` Pattern 2). Without `python3` it never refuses: it prints `"checked": false` with an empty entry list at exit 0, and every doubt is then asked.
+- `commands/references/research-open-questions.md`, the fixed format a research file leaves its doubts in: the `## Open Questions` heading, one entry line with `cited`, `tried` and `name` fields, the empty state and the `<basename>:OQ<n>` anchor. The five research agents write their doubts in it.
+- `commands/references/plan/phase-1-8a-confirm-before-asking.md`: Phase 1.8a runs the check per research file inside Phase 1.8, shows a `Settled by checking` list before any question, records each settled doubt in `oqDecisions[]` by anchor and keeps settled doubts out of the 20-question cap. A doubt on an always-asked topic, or one whose answer would add or remove plan work, is never settled by it.
+- `commands/references/brainstorm/phase-2-confirm-before-asking.md`: the same check before brainstorm's Ask or Decide sort, with a locked English `## Research Doubts` section written into the brainstorm document by `phase-4-pre-save.md`. Plan's Phase 1.8a reads that section and does not ask a doubt it records as settled, decided or resolved.
+- Six test modules under `scripts/tests/`: `test_research_oq.py`, `test_research_open_questions.py`, `test_research_agents_open_questions.py`, `test_confirm_before_asking_plan.py`, `test_research_questions_confirm.py` and `test_plan_skips_brainstorm_settled.py`.
+
+### Changed
+- A doubt the check could not settle is asked with a line saying it is unconfirmed and what was tried, instead of being relayed as a finding.
+- The Phase 1.8 gate collects researcher doubts through the fixed format and deduplicates by anchor, so a doubt settled earlier is not asked again.
+- `docs/dev/cli-verbs.md`, `docs/dev/routers.md` and the root `CLAUDE.md` describe the verb, the two step files, the new tests and the reference counts re-measured from the tree.
+
+## [1.171.0] - 2026-12-01
+
+The plugin's fixed questions now open with what the answer changes for the reader, recommend one option and say what each other option costs and whether it can be undone, and findings that a quick read-only check can settle are decided without asking.
+
+### Added
+- `commands/references/user-communication.md` states the rule once: § Impact-First Choices (with the `choice` block grammar), § Ask or Decide and an `Internal Terms` table under the jargon rules. Two worked before/after pairs cite their old text at a commit and their new text at the live `choice` block.
+- `scripts/tests/test_choice_wording.py` bars the listed internal terms from every `choice` block, checks the block grammar, and tracks every line that names `AskUserQuestion` against `scripts/choice-sites-baseline.txt` in both directions. `test_research_questions_plan.py`, `test_research_questions_brainstorm.py` and `test_choice_examples.py` pin the research-question steps and the two worked pairs. All four run inside the `scripts/tests/` pytest command.
+- `docs/dev/ratchets.md` § Choice Sites Ratchet describes the tracking list, its two kinds (`runtime` and `mention`), the coverage rule and who updates it.
+- Known gaps: the model picker in `commands/references/cli-path-resolution.md` and the install-recipe picker in `commands/references/dependency-setup.md` are out of scope and keep their old wording. Two pickers have more than 4 options, the brainstorm roadmap gate and the plan outline gate, and no test reads that count. Options are not lettered everywhere, so unlettered options remain. `commands/references/interactivity.md` still says "Never more than 6" options while the question tool takes 4. The Pass 2 agent-mode log line and other reports are left as they are. The scope question is duplicated in `skills/task-planner/SKILL.md` and `skills/task-planner/references/pipeline-phases.md`, and that copy keeps its old wording. Questions built at run time have a text no test reads: they are the `runtime` rows of the tracking list.
+
+### Changed
+- Brainstorm and plan decide alone a research or spec finding that does not change the reader's result, and a quick read-only check (reading the cited file or searching the code) settles a doubt only on evidence it can cite. A search that finds nothing settles nothing, so that doubt is asked. The reader first sees a `Decided without asking` list and can contest any item. A decided brainstorm open question is written back as `[decided: ...]` so a later run skips it.
+- The fixed questions of brainstorm, plan and execute are `choice` blocks. Option count, order, letters and every agent-mode default and log line stay as they were; the push and publish questions are consent blocks that recommend nothing. Some labels were renamed with their branch keys (for example Skip failed is now Continue without them).
+- Brainstorm's question and option length caps changed to fit an option that carries its cost and undo.
+- `choice-sites-baseline.txt` no longer has a `pending` kind, and `test_choice_wording.py` refuses a row of that kind.
+
 ## [1.170.0] - 2026-11-26
 
 Usage validation now judges the agent-facing surfaces of a run (`mcp`, `agent-cli`, `api`) by calling their tools for real, beside the human-facing walk, and the gate records one part per validator.

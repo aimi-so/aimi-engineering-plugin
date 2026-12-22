@@ -26,6 +26,6 @@ Say which option you recommend and why, and favor the simplest one that meets th
 
 Keep output sections concise (200-300 words max). After presenting approaches or key decisions, pause to validate: "Is this the direction you want? Should anything change before we go on?"
 
-Use **AskUserQuestion** to ask which approach the user prefers.
+Use **AskUserQuestion** to ask which approach the user prefers. Open the question with what changes for the user under each approach, before any mechanism, per `commands/references/user-communication.md` § Ask or Decide and § Impact-First Choices.
 
 *Agent-mode fallback: if `INTERACTIVE_MODE=agent`, auto-select the first approach recommended by the preceding analysis (option A). Log: `agent-mode: phase-3-approach auto-selected option A`.*

@@ -79,6 +79,7 @@ source_cache_functions() {
   eval "$(sed -n '/^_report_foreign_cache_root()/,/^}/p' "$CLI")"
   eval "$(sed -n '/^_validate_cached_cli_path()/,/^}/p' "$CLI")"
   eval "$(sed -n '/^_validate_cached_worktree_path()/,/^}/p' "$CLI")"
+  eval "$(sed -n '/^_write_cache_pointer()/,/^}/p' "$CLI")"
   eval "$(sed -n '/^write_global_cli_cache()/,/^}/p' "$CLI")"
   eval "$(sed -n '/^read_global_cli_cache()/,/^}/p' "$CLI")"
   eval "$(sed -n '/^write_global_worktree_cache()/,/^}/p' "$CLI")"

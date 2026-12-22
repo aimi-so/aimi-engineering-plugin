@@ -6,6 +6,10 @@ user-invocable: false
 
 # Task Planner
 
+In Codex, read the runtime instructions in
+`../aimi-workflow/SKILL.md` relative to this skill before following any
+Claude Code-specific tool calls or path examples.
+
 Generate `.aimi/tasks/YYYY-MM-DD-[feature]-tasks.json` directly from a feature description. No intermediate markdown plan.
 
 ---
@@ -106,6 +110,13 @@ done
 ```
 List discovered repos with their relative paths from the `.aimi/` parent.
 
+**Single-item rules:** the codebase researcher reads `commands/references/single-item-readers.md` by the absolute path this echoes; on `SINGLE_ITEM_RULES_MISSING`, omit its line:
+```bash
+AIMI_CLI=$(cat "${AIMI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/aimi}/cli-path" 2>/dev/null || cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/aimi-engineering-cli-path" 2>/dev/null)
+: "${AIMI_CLI:?AIMI_CLI is empty — re-resolve via cat ~/.config/aimi/cli-path in this Bash call}"
+R="$(cd "$(dirname "$AIMI_CLI")/.." && pwd)/commands/references/single-item-readers.md"; [ -f "$R" ] && echo "SINGLE_ITEM_RULES=$R" || echo "SINGLE_ITEM_RULES_MISSING=$R"
+```
+
 Run these agents **in parallel**:
 
 ```
@@ -114,6 +125,7 @@ Task subagent_type="aimi-engineering:research:aimi-codebase-researcher"
   [effort: <AGENT_EFFORTS.research when not "inherit">]
   prompt: "[feature description + brainstorm context + discovered repos]
            topicSlug: [topicSlug]
+           [If SINGLE_ITEM_RULES was echoed]: SINGLE_ITEM_RULES: [SINGLE_ITEM_RULES]
            outputPath: .aimi/research/YYYY-MM-DD-[topicSlug]-[RUN_TS]-codebase.md"
 
 Task subagent_type="aimi-engineering:research:aimi-learnings-researcher"

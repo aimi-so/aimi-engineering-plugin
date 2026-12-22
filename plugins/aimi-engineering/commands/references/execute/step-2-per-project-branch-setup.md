@@ -80,11 +80,12 @@ Run the following sub-steps when any story has a non-null `project` field, or wh
    `PROMPT_NEEDED` is `true` only when this repo's current branch carries unmerged work relative to its own default branch — the per-repo analogue of Step 1.6's four gating conditions, now evaluated once inside `resolve-base-branch` itself. When it is `false`, skip straight to the delegation below: no prompt, no log line, `CONTAINER_BASE`/`CONTAINER_BASE_REASON` stand exactly as resolved.
 
    **When `PROMPT_NEEDED` is `true` and `INTERACTIVE_MODE=picker`:** use **AskUserQuestion**, naming this repo so a multi-repo run's separate prompts stay distinguishable:
-   ```
+   ```choice
+   What changes for you: in [project_path], [branchName] either starts with the unmerged work already on [current_branch] or starts clean from [PROJECT_DEFAULT], and that decides what this run's branch contains.
    Which branch should be used as the base for [branchName] in [project_path] (currently on [current_branch])?
-
-   A — Stack on current branch ([current_branch])
-   B — Use default branch ([PROJECT_DEFAULT])
+   Options:
+   A — Stack on current branch (Recommended) — Keeps the unmerged work on [current_branch], which is what a run with no question does. If wrong, [branchName] carries commits you did not mean to include; creating the branch again from [PROJECT_DEFAULT] undoes it.
+   B — Use default branch — Starts [branchName] from [PROJECT_DEFAULT] without that unmerged work. If wrong, the work is missing from this run's branch; it is still on [current_branch] and can be merged in later.
    Other — Specify a base branch
    ```
    - **Option A:** keep `CONTAINER_BASE`/`CONTAINER_BASE_REASON` exactly as already resolved above — `PROMPT_NEEDED=true` already means `resolve-base-branch` chose to stack on `[current_branch]`.

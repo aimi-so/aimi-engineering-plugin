@@ -325,6 +325,12 @@ $ grep -c '^## ' commands/plan.md
    counts zero silently, re-importing a figure the correction above already
    retired.
 
+   The findings end with an `## Open Questions` section written per
+   `commands/references/research-open-questions.md` (entry line and empty state).
+   The heading is locked and never translated, like `## Verified`: readers count
+   it with `grep -c '^## Open Questions'`, and a translated heading counts zero
+   silently.
+
 ## Efficiency Guidelines
 
 **DO:**

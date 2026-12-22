@@ -37,13 +37,14 @@ Proceed to Step 0.7 Post-Processing with `bundleDetected` unchanged (still `fals
 
 #### Step 3: Interactive Offer
 
-When `INTERACTIVE_MODE=picker`, present via **AskUserQuestion** (picker mode) with exactly two options, the escape hatch (`Skip`) last, per `commands/references/interactivity.md`'s Option Format. Compose the question and option text in the same language `$FEATURE_DESCRIPTION` is written in, per the Adaptive Language Rule (`commands/references/user-communication.md` § Adaptive Language Rule) — the English wording below is an illustration for a reader of this file, not a fixed string to emit verbatim:
+When `INTERACTIVE_MODE=picker`, present via **AskUserQuestion** (picker mode) with exactly two options, the escape hatch (`Skip`) last, per `commands/references/interactivity.md`'s Option Format. Compose the question and option text in the same language `$FEATURE_DESCRIPTION` is written in, per the Adaptive Language Rule (`commands/references/user-communication.md` § Adaptive Language Rule) — the block below is an English template for a reader of this file, not a fixed string to emit verbatim:
 
-```
-No design bundle was found for this UI-bearing feature — want to generate a BusinessSpec/DesignSpec now?
-
-Generate now — run the design handoff interview and write a bundle
-Skip — proceed without a bundle
+```choice
+What changes for you: no design files were found for this screen-based feature, so the brainstorm either continues from your description alone or first runs a short design interview that writes them.
+Do you want to write the design files now?
+Options:
+Generate now — A short interview writes the business and design specs, and the brainstorm then follows them. If wrong, you spend time on specs you did not need; the files stay in your project and can be deleted.
+Skip (Recommended) — Your description is enough to continue, and you can still make a prototype later. If wrong, screens may be built without a shared design reference; start a new brainstorm to run the interview then.
 ```
 
 - **[Skip]:** Proceed to Step 0.7 Post-Processing with `bundleDetected` unchanged (still `false`). No artifact is produced.

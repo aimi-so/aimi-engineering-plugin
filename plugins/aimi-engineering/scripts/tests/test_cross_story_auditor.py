@@ -45,8 +45,9 @@ def _concern_eight():
 
 
 def _concern_nine():
+    # Bounded at concern 10's heading, so concern 10 is never swallowed.
     start = AGENT_TEXT.index(HEADING_9)
-    end = AGENT_TEXT.index("\n## ", start)
+    end = AGENT_TEXT.index("\n### ", start)
     return AGENT_TEXT[start:end]
 
 
@@ -92,9 +93,9 @@ def test_single_project_plan_is_a_no_op():
 
 
 def test_concern_count_wording_updated():
-    assert not re.search(r"\b(six|seven|eight)[- ]concerns?\b", AGENT_TEXT)
-    assert "nine concerns" in AGENT_TEXT
-    assert "nine-concern" in AGENT_TEXT
+    assert not re.search(r"\b(six|seven|eight|nine)[- ]concerns?\b", AGENT_TEXT)
+    assert "ten concerns" in AGENT_TEXT
+    assert "ten-concern" in AGENT_TEXT
 
 
 def test_plan_phase_3d5_mentions_concern():
@@ -259,7 +260,7 @@ def test_spawn_renders_the_outline_contract_and_names_nine_concerns():
     assert "consumes: <names, comma-joined>" in SPAWN_TEXT
     assert "verbatim from outline.json" in SPAWN_TEXT
     assert "renders its own line only" in SPAWN_TEXT
-    assert "nine audit concerns" in SPAWN_TEXT
+    assert "ten audit concerns" in SPAWN_TEXT
     assert not re.search(r"\b(six|seven|eight) audit concerns\b", SPAWN_TEXT)
 
 

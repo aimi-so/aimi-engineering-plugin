@@ -57,7 +57,7 @@ import statistics
 import sys
 import time
 
-from audit_patches import NOTES_SEPARATOR, AuditRefusal, staged_idx_map
+from audit_patches import ALLOWED_FIELDS, NOTES_SEPARATOR, AuditRefusal, staged_idx_map
 from sanitize import rm_sanitize
 
 # The two caps the jq applied, at the two places it applied them. A title
@@ -415,6 +415,80 @@ def read_changed_fields(staging_dir):
             if names:
                 record[idx] = names
     return record
+
+
+# The counts apply-audit-patches stamps as `summary` (audit_patches.py's module
+# docstring is their definition), in the order they are written to metadata.
+AUDIT_SUMMARY_COUNTS = (
+    "stories",
+    "proposed",
+    "applied",
+    "dropped",
+    "capped",
+    "unresolved",
+    "storiesChanged",
+)
+AUDIT_SUMMARY_ORDER = (
+    "stories",
+    "proposed",
+    "applied",
+    "appliedByField",
+    "dropped",
+    "droppedByReason",
+    "capped",
+    "unresolved",
+    "storiesChanged",
+)
+# A drop reason is a name apply-audit-patches chose, `sanitizer:<rule>` at most.
+_DROP_REASON = re.compile(r"[A-Za-z][A-Za-z0-9:-]{0,63}")
+
+
+def _audit_count(value):
+    # bool is an int in Python; a true/false is not a count.
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _audit_count_map(value, name_ok):
+    if not isinstance(value, dict):
+        return None
+    if not all(isinstance(k, str) and name_ok(k) and _audit_count(v) for k, v in value.items()):
+        return None
+    return {k: value[k] for k in sorted(value)}
+
+
+def read_audit_summary(staging_dir):
+    """The audit's counts for metadata.auditSummary, or None.
+
+    apply-audit-patches writes `summary` into audit-result.json; this carries it
+    into the merged plan, because the writers delete the staging directory and
+    the file with it. Tolerant like read_changed_fields: a missing file, a
+    document that does not parse, a missing `summary` or one of the wrong shape
+    answers None and says nothing, because the key is a record of what the
+    audit did and must never block a merge. The value is REBUILT from closed key
+    sets, never copied: a count key missing or not a non-negative integer, a
+    field outside audit_patches.ALLOWED_FIELDS or a reason that is not a plain
+    name rejects the whole summary, so nothing the auditor wrote rides along.
+    """
+    try:
+        with open(os.path.join(staging_dir, "audit-result.json"), "r", encoding="utf-8") as handle:
+            result = json.load(handle)
+    except (OSError, ValueError, RecursionError):
+        return None
+    summary = result.get("summary") if isinstance(result, dict) else None
+    if not isinstance(summary, dict):
+        return None
+    if not all(_audit_count(summary.get(key)) for key in AUDIT_SUMMARY_COUNTS):
+        return None
+    rebuilt = {key: summary[key] for key in AUDIT_SUMMARY_COUNTS}
+    rebuilt["appliedByField"] = _audit_count_map(
+        summary.get("appliedByField"), lambda name: name in ALLOWED_FIELDS
+    )
+    rebuilt["droppedByReason"] = _audit_count_map(
+        summary.get("droppedByReason"), _DROP_REASON.fullmatch
+    )
+    if rebuilt["appliedByField"] is None or rebuilt["droppedByReason"] is None:
+        return None
+    return {key: rebuilt[key] for key in AUDIT_SUMMARY_ORDER}
 
 
 def read_staging(paths):
@@ -1817,6 +1891,210 @@ def resolve_axis(stories, split_mode):
     return "project" if distinct >= 2 else "side"
 
 
+def single_repository_merge(stories, split_mode, root_is_git):
+    """True when a full-stack merge should write ONE tasks file, not a SIDE pair.
+
+    The SIDE pair splits one repository into a frontend file and a backend file.
+    In a root that is not a git repository there is no repository for that split
+    to belong to: a plan whose stories all name one child repository (anything
+    but ".") is a single-repository plan, and a frontend/backend pair of it is
+    two files /aimi:execute cannot route. This is the one decider of that
+    collapse; resolve_axis has already accepted the plan when it is asked, so
+    an untagged story beside a tagged one never reaches here.
+
+    root_is_git is True, False or None. Only False collapses: None is the flag
+    absent (today's behaviour) and True is a git root, which keeps the pair.
+    """
+    if split_mode != "full-stack" or root_is_git is not False:
+        return False
+    keys = set()
+    for story in stories:
+        state = project_state(story.get("project"))
+        if state != "tagged":
+            return False
+        keys.add(group_key(story.get("project")))
+    return len(keys) == 1 and keys != {"."}
+
+
+# ---------------------------------------------------------------------------
+# merge-shape and archive-stale-tasks: what the merge will write, and what an
+# earlier plan left beside it
+# ---------------------------------------------------------------------------
+#
+# Both verbs read the same two facts -- the staged stories' projects and the
+# root's git-ness -- and both answer from stale_tasks_files, the one lister of
+# stale files: merge-shape reports its list and archive-stale-tasks refuses any
+# path outside it, so the two can never disagree about a directory.
+
+_SIDE_NAMES = ("frontend", "backend")
+_TASKS_SUFFIX = "-tasks.json"
+
+
+def _staged_stories(staging_dir):
+    """The story objects of the staged files, tolerating what a merge would refuse.
+
+    The files are the ones story-merge reads (staging_files). A file that is not
+    JSON, or an entry that is not an object, is skipped here: a read-only report
+    of the shape is not where a malformed file is refused -- story-merge and
+    validate-staging are.
+    """
+    stories = []
+    for path in staging_files(staging_dir):
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                value = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        stories.extend(e for e in (value if isinstance(value, list) else [value]) if isinstance(e, dict))
+    return stories
+
+
+def _tasks_file_counts(path):
+    """(stories, completed, carries splitGroup) of one tasks file; all None when unreadable."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            document = json.load(handle)
+    except (OSError, ValueError):
+        return None, None, None
+    stories = document.get("userStories") if isinstance(document, dict) else None
+    stories = [s for s in stories if isinstance(s, dict)] if isinstance(stories, list) else []
+    completed = len([s for s in stories if s.get("status") == "completed"])
+    metadata = document.get("metadata") if isinstance(document, dict) else None
+    split_group = isinstance(metadata, dict) and metadata.get("splitGroup") is not None
+    return len(stories), completed, split_group
+
+
+def stale_tasks_files(output_path, split):
+    """The earlier plan's tasks files a merge to `output_path` would leave beside it.
+
+    B is the output path without its `-tasks.json`. The candidates are
+    B-frontend-tasks.json and B-backend-tasks.json (a side split's pair, named
+    by the merge itself), every other B-<slug>-tasks.json that carries
+    metadata.splitGroup (a project split's files; a file of some other plan that
+    merely shares the prefix carries none), and B-tasks.json itself only when
+    `split` is true, because a merge that writes B-tasks.json overwrites it.
+
+    Returns [{path, stories, completed}] sorted by path, `path` spelled the way
+    the writers spell theirs (the output's directory, a slash, the name). An
+    unreadable file is listed with both counts None rather than skipped: it
+    would shadow the new plan all the same.
+    """
+    directory = _dirname(output_path)
+    name = _basename(output_path)
+    base = name[: -len(_TASKS_SUFFIX)] if name.endswith(_TASKS_SUFFIX) else _strip_extension(name)
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        names = []
+    found = []
+    for entry in names:
+        path = directory + "/" + entry
+        if os.path.islink(path) or not os.path.isfile(path):
+            continue
+        if entry == base + _TASKS_SUFFIX:
+            if not split:
+                continue
+            counted = _tasks_file_counts(path)
+        elif entry.startswith(base + "-") and entry.endswith(_TASKS_SUFFIX) and len(entry) > len(base) + 1 + len(_TASKS_SUFFIX):
+            middle = entry[len(base) + 1 : -len(_TASKS_SUFFIX)]
+            counted = _tasks_file_counts(path)
+            if middle not in _SIDE_NAMES and counted[2] is False:
+                continue
+        else:
+            continue
+        found.append({"path": path, "stories": counted[0], "completed": counted[1]})
+    return found
+
+
+def merge_shape(stories, output_path, root_is_git):
+    """What `story-merge --split full-stack --output <path>` would write, read-only.
+
+    `projects` are the distinct tagged project keys (group_key's, so a trailing
+    slash is folded), "." left out in a root that is not a git repository
+    because there it names no repository. `collapse` is single_repository_merge's
+    answer, the one decider of that rule, and `split` says the merge would write
+    more than one file: every full-stack merge that does not collapse does (a
+    frontend/backend pair, or one file per project).
+    """
+    keys = set()
+    for story in stories:
+        if project_state(story.get("project")) == "tagged":
+            key = group_key(story.get("project"))
+            if key is not None and not (root_is_git is False and key == "."):
+                keys.add(key)
+    collapse = single_repository_merge(stories, "full-stack", root_is_git)
+    split = not collapse
+    return {
+        "rootIsGit": root_is_git,
+        "projects": sorted(keys),
+        "split": split,
+        "collapse": collapse,
+        "stale": stale_tasks_files(output_path, split),
+    }
+
+
+def _shape_inputs(args, verb):
+    staging_dir = _flag(args, "--staging-dir", "")
+    output_path = _flag(args, "--output", "")
+    if not staging_dir or not output_path:
+        die("Error: " + verb + ": --staging-dir and --output are required")
+    root_is_git = {"true": True, "false": False}.get(_flag(args, "--root-is-git", ""))
+    if not staging_files(staging_dir):
+        die("Error: " + verb + ": no *.json files found in " + staging_dir)
+    shape = merge_shape(_staged_stories(staging_dir), output_path, root_is_git)
+    return shape, output_path
+
+
+def run_merge_shape(args):
+    shape, _ = _shape_inputs(args, "merge-shape")
+    _emit(shape)
+    return 0
+
+
+def archive_stale_tasks(stale, archive_dir, only_paths=None):
+    """Move each stale file, and its .lock beside it, into `archive_dir`.
+
+    Never deletes: tasks.archive_move picks a name no archive entry holds, so a
+    file already archived under the same name keeps its own. The lock is moved
+    rather than held, as archive-task does, and for the same reason no lock is
+    taken here. With `only_paths`, only those files move; a path the lister did
+    not list is refused by name, before anything is moved. Returns
+    [{from, to}] in the order moved.
+    """
+    from tasks import archive_move
+
+    listed = {os.path.realpath(entry["path"]): entry["path"] for entry in stale}
+    chosen = list(listed.values())
+    if only_paths:
+        unlisted = [p for p in only_paths if os.path.realpath(p) not in listed]
+        if unlisted:
+            die(
+                "Error: archive-stale-tasks: not a stale tasks file of this merge: "
+                + ", ".join(rm_sanitize(p, _FINDING_MAXLEN) for p in unlisted)
+                + "; nothing was moved"
+            )
+        wanted = {os.path.realpath(p) for p in only_paths}
+        chosen = [path for real, path in listed.items() if real in wanted]
+    os.makedirs(archive_dir, exist_ok=True)
+    moved = []
+    for path in chosen:
+        moved.append({"from": path, "to": archive_move(archive_dir, path)})
+        lock = path + ".lock"
+        if os.path.isfile(lock):
+            moved.append({"from": lock, "to": archive_move(archive_dir, lock)})
+    return moved
+
+
+def run_archive_stale_tasks(args):
+    archive_dir = _flag(args, "--archive-dir", "")
+    if not archive_dir:
+        die("Error: archive-stale-tasks: --archive-dir is required")
+    shape, _ = _shape_inputs(args, "archive-stale-tasks")
+    only = _flags_all(args, "--path") or None
+    _emit({"archived": archive_stale_tasks(shape["stale"], archive_dir, only)})
+    return 0
+
+
 # ---------------------------------------------------------------------------
 # Writing
 # ---------------------------------------------------------------------------
@@ -1879,7 +2157,7 @@ def write_atomically(path, document):
             os.close(lock_fd)
 
 
-def _metadata(title, branch_name, smells, split_group=None):
+def _metadata(title, branch_name, smells, split_group=None, audit_summary=None):
     metadata = {
         "title": title,
         "type": "feat",
@@ -1892,6 +2170,10 @@ def _metadata(title, branch_name, smells, split_group=None):
     # Injected only when non-empty, so absent-by-default stays the norm.
     if smells:
         metadata["smellWarnings"] = smells
+    # Absent unless an audit's apply run left a summary: every file of a split
+    # carries the same value, like smellWarnings.
+    if audit_summary:
+        metadata["auditSummary"] = dict(audit_summary)
     return metadata
 
 
@@ -2331,10 +2613,12 @@ def _emit(value):
     sys.stdout.write("\n")
 
 
-def write_legacy(stories, output_path, staging_dir, smells, phase_metadata=None):
+def write_legacy(stories, output_path, staging_dir, smells, phase_metadata=None, audit_summary=None):
     advisory = advisory_story_smells(stories)
     report_advisory_story_smells(advisory)
-    metadata = _metadata("feat: merged tasks", "feat/merged", smells + advisory)
+    metadata = _metadata(
+        "feat: merged tasks", "feat/merged", smells + advisory, audit_summary=audit_summary
+    )
     # Merged AFTER _metadata's own keys, which is where the hand-patched
     # phase-scoped files on disk carry them. _metadata's arguments are
     # untouched, so branchName still arrives from this caller as the literal it
@@ -2481,7 +2765,7 @@ def fe_heuristic(story):
     return re.search(FE_TEXT_PATTERN, text, re.I) is not None
 
 
-def write_side_split(stories, output_path, staging_dir, smells, phase_aware):
+def write_side_split(stories, output_path, staging_dir, smells, phase_aware, audit_summary=None):
     for story in stories:
         story["_fe"] = fe_heuristic(story)
         story["_side"] = story["_fe"]
@@ -2575,12 +2859,24 @@ def write_side_split(stories, output_path, staging_dir, smells, phase_aware):
     os.makedirs(directory, exist_ok=True)
 
     fe_doc = _document(
-        _metadata("feat: merged tasks (frontend)", "feat/merged-frontend", combined), frontend
+        _metadata(
+            "feat: merged tasks (frontend)",
+            "feat/merged-frontend",
+            combined,
+            audit_summary=audit_summary,
+        ),
+        frontend,
     )
     if write_atomically(fe_path, fe_doc) != 0:
         die("Error: story-merge: failed to write frontend output: " + fe_path)
     be_doc = _document(
-        _metadata("feat: merged tasks (backend)", "feat/merged-backend", combined), backend
+        _metadata(
+            "feat: merged tasks (backend)",
+            "feat/merged-backend",
+            combined,
+            audit_summary=audit_summary,
+        ),
+        backend,
     )
     if write_atomically(be_path, be_doc) != 0:
         die("Error: story-merge: failed to write backend output: " + be_path)
@@ -2700,7 +2996,14 @@ def _follow_cycle(follows):
 
 
 def write_project_split(
-    stories, output_path, staging_dir, smells, phase_aware, foundation_ids, branch_regex
+    stories,
+    output_path,
+    staging_dir,
+    smells,
+    phase_aware,
+    foundation_ids,
+    branch_regex,
+    audit_summary=None,
 ):
     # 1. Route every story to a project group. There is no fallback for a null
     #    key and there must not be one: this writer is only reached on the
@@ -2941,6 +3244,7 @@ def write_project_split(
                 group["branchName"],
                 combined,
                 split_group,
+                audit_summary=audit_summary,
             ),
             blocks[index]["stories"],
         )
@@ -3103,6 +3407,70 @@ def verification_url_findings_sanitized(story):
     ]
 
 
+def _listed_anchor_exists(prototype_paths, project_root):
+    """True when at least one given prototype file has an anchor index-prototype-anchors lists.
+
+    Reads the file the way prototype_anchors.index does and skips the names it
+    skips (an UNSAFE character), so "has an anchor" and "index-prototype-anchors
+    prints a line" are one answer: a file with a safe anchor always prints at
+    least one line, because the one id container index drops encloses the others.
+    A path outside the project, a missing file or an unreadable one has none.
+    """
+    import prototype_anchors
+    from tasks import confined_spec_path
+
+    for path in prototype_paths:
+        resolved, inside = confined_spec_path(project_root, path)
+        if not inside or not os.path.isfile(resolved):
+            continue
+        try:
+            _raw, elements = prototype_anchors.scan(resolved)
+        except OSError:
+            continue
+        for _kind, name, _el in prototype_anchors.anchors(elements):
+            if not any(ch in name for ch in prototype_anchors.UNSAFE):
+                return True
+    return False
+
+
+def prototype_view_staging_findings(story, prototype_paths, project_root):
+    """Sanitized `verification.prototypeView` findings for one staged story.
+
+    Only validate_staging calls this, and only when the run was given
+    --prototype-path. A story that carries the key is checked by
+    prototype_view.prototype_view_findings against `prototype_paths` (the plan's
+    prototype list, standing in for metadata.prototypePaths that does not exist
+    yet). A `visual` story without the key is one finding, but only when some
+    given prototype file has an anchor to name: with none, the expander has
+    nothing to cite and the story is left alone. Any other strategy without the
+    key draws nothing. prototype_view is imported INSIDE the body for the reason
+    verify_refusal_findings gives, and the rule stays in that module.
+    """
+    if not isinstance(story, dict) or not prototype_paths:
+        return []
+    from prototype_view import FIELD, prototype_view_findings
+    from tasks import _path_echo
+
+    verification = story.get("verification")
+    if not isinstance(verification, dict):
+        return []
+    if FIELD.rsplit(".", 1)[1] in verification:
+        findings = prototype_view_findings(story, prototype_paths, project_root)
+    elif verification.get("strategy") == "visual" and _listed_anchor_exists(
+        prototype_paths, project_root
+    ):
+        findings = [
+            FIELD
+            + " is missing: name the prototype screen this visual story implements as"
+            + ' {"path": "one of '
+            + ", ".join(_path_echo(p) for p in prototype_paths)
+            + '", "anchor": "kind:name"}, with a line index-prototype-anchors prints for that file.'
+        ]
+    else:
+        findings = []
+    return [rm_sanitize(finding, _FINDING_MAXLEN) for finding in findings]
+
+
 def _depends_on_tokens(entries):
     tokens = set()
     for entry in entries:
@@ -3112,7 +3480,46 @@ def _depends_on_tokens(entries):
     return tokens
 
 
-def validate_staging(staging_dir, outline=None):
+def project_mismatch_findings(entry, outline_entry, root_is_git):
+    """Findings about one staged story's `project`, as sanitized strings.
+
+    With an outline entry that carries a project (a non-blank string), the
+    story's project must equal it once group_key has folded a trailing slash
+    off both; an absent story project differs from it. An entry with no project
+    constrains nothing. A project of "." is reported as not a repository only
+    when `root_is_git` is False -- None is the flag absent and keeps today's
+    behaviour, and in a git root "." names the root repository. The values are
+    model-written, so every finding goes through rm_sanitize.
+    """
+    findings = []
+    story_project = entry.get("project")
+    story_key = group_key(story_project) if isinstance(story_project, str) else None
+    entry_project = outline_entry.get("project") if isinstance(outline_entry, dict) else None
+    entry_key = group_key(entry_project) if isinstance(entry_project, str) else None
+    if entry_key is not None and story_key != entry_key:
+        findings.append(
+            rm_sanitize(
+                "project "
+                + ('"' + story_project + '"' if story_key is not None else "(none)")
+                + " differs from its outline entry's project "
+                + '"'
+                + entry_project
+                + '"',
+                _FINDING_MAXLEN,
+            )
+        )
+    if root_is_git is False and story_key == ".":
+        findings.append(
+            rm_sanitize(
+                'project "." is not a repository: the root is not a git repository,'
+                " so name the child repository the story belongs to",
+                _FINDING_MAXLEN,
+            )
+        )
+    return findings
+
+
+def validate_staging(staging_dir, outline=None, root_is_git=None, prototype_paths=None):
     """{idx: [finding, ...]} for the staged `NN-*.json` files that fail a rule.
 
     Files come from audit_patches.staged_idx_map -- the glob the audit gate uses,
@@ -3121,12 +3528,22 @@ def validate_staging(staging_dir, outline=None):
     an outline, every producer -> consumer edge outline_contract reports (an
     `ext:` consume never makes one) requires `outline:<from>` in the `dependsOn`
     of the story staged as `<to>`; that is the only producer lookup there is.
+    A story's `project` is checked against its outline entry's by
+    project_mismatch_findings on every run, with `root_is_git` (True, False or
+    None) deciding whether "." names a repository. A non-empty `prototype_paths`
+    (the --prototype-path values) adds prototype_view_staging_findings per story;
+    None or an empty list runs nothing, so a run without the flag reports exactly
+    what it did before.
     """
     edges = []
     if outline is not None:
         from outline_contract import validate_outline
 
         edges = validate_outline(outline)["edges"]
+    outline_entries = {}
+    for outline_entry in outline if isinstance(outline, list) else ():
+        if isinstance(outline_entry, dict) and isinstance(outline_entry.get("idx"), str):
+            outline_entries.setdefault(outline_entry["idx"], outline_entry)
     report = {}
     # One staged file shows one story, so the repository set is the layout's own:
     # the child git repositories of the root, plus each story's own project key
@@ -3153,7 +3570,14 @@ def validate_staging(staging_dir, outline=None):
             )
             findings.extend(symbol_declaration_missing_findings(entry))
             findings.extend(verification_url_findings_sanitized(entry))
+            if prototype_paths:
+                findings.extend(
+                    prototype_view_staging_findings(entry, prototype_paths, layout_root)
+                )
             findings.extend(malformed_outline_token_findings(entry))
+            findings.extend(
+                project_mismatch_findings(entry, outline_entries.get(idx), root_is_git)
+            )
         if entries:
             tokens = _depends_on_tokens(entries)
             for edge in edges:
@@ -3338,8 +3762,11 @@ def run_validate_staging(args):
     """The validate-only mode: print {idx: findings} and exit 1 when non-empty."""
     staging_dir = _flag(args, "--staging-dir", "")
     outline = _read_outline_flag(args, "validate-staging")
+    root_is_git = {"true": True, "false": False}.get(_flag(args, "--root-is-git", ""))
     try:
-        report = validate_staging(staging_dir, outline)
+        report = validate_staging(
+            staging_dir, outline, root_is_git, _flags_all(args, "--prototype-path") or None
+        )
     except (AuditRefusal, OSError) as refusal:
         die("Error: validate-staging: " + rm_sanitize(str(refusal), _FINDING_MAXLEN))
     sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=2 if report else None) + "\n")
@@ -3457,6 +3884,10 @@ def main(argv):
         return run_validate_staging(args)
     if "--staging-contention" in args:
         return run_staging_contention(args)
+    if "--merge-shape" in args:
+        return run_merge_shape(args)
+    if "--archive-stale-tasks" in args:
+        return run_archive_stale_tasks(args)
     staging_dir = _flag(args, "--staging-dir", "")
     output_path = _flag(args, "--output", "")
     split_mode = _flag(args, "--split", "legacy")
@@ -3486,6 +3917,15 @@ def main(argv):
     audit_status = require_audit(staging_dir, paths)
     # Read here, while the staging directory still exists: the writers delete it.
     audit_changed = read_changed_fields(staging_dir)
+    # Only where the audit gate applies: a summary left in a directory now
+    # holding one story describes an audit of a plan that no longer exists. And
+    # never for the audit-failed stub, whose counts would read as a clean audit:
+    # that plan is marked by metadata.auditOpen's `_audit` entry instead.
+    audit_summary = (
+        read_audit_summary(staging_dir)
+        if len(paths) >= 2 and audit_status != "audit-failed"
+        else None
+    )
 
     stories = read_staging(paths)
     assign_ids(stories)
@@ -3558,6 +3998,10 @@ def main(argv):
     # nothing and cannot warn about a plan that was never going to be written.
     # The axis is decided ONCE, here, and the writers below only read the answer.
     split_axis = resolve_axis(stories, split_mode)
+    # The root's git-ness arrives from cmd_story_merge as "true" or "false";
+    # python never calls git. Absent is None, and None keeps today's behaviour.
+    root_is_git = {"true": True, "false": False}.get(_flag(args, "--root-is-git", ""))
+    collapse_to_one_file = single_repository_merge(stories, split_mode, root_is_git)
 
     # Same placement, same argument: ahead of --foundation, cycle detection and
     # every sweep, so a bad phase costs nothing. The bash half has already
@@ -3762,7 +4206,7 @@ def main(argv):
     # Nothing is recomputed here -- this only dispatches on the answer resolve_axis
     # already gave, so there is no second partition rule that could disagree with
     # the one the writer groups by.
-    if split_mode == "full-stack":
+    if split_mode == "full-stack" and not collapse_to_one_file:
         if split_axis == "project":
             # foundation_ids is threaded into the PROJECT writer ONLY, and as
             # the whole SET rather than one id: a dropped cross-group edge is
@@ -3777,11 +4221,16 @@ def main(argv):
                 phase_aware,
                 foundation_ids,
                 branch_regex,
+                audit_summary=audit_summary,
             )
         else:
-            write_side_split(stories, output_path, staging_dir, smells, phase_aware)
+            write_side_split(
+                stories, output_path, staging_dir, smells, phase_aware, audit_summary=audit_summary
+            )
     else:
-        write_legacy(stories, output_path, staging_dir, smells, phase_metadata)
+        write_legacy(
+            stories, output_path, staging_dir, smells, phase_metadata, audit_summary=audit_summary
+        )
     # Once, and only for a merge that completed: a refusal above never shipped
     # anything, so it must not claim a plan did. Any other status adds no line.
     if audit_status == "audit-failed":

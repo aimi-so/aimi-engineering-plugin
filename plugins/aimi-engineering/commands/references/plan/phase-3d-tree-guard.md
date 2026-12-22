@@ -4,7 +4,7 @@
 
 ### Working Tree Guard
 
-An expander writes one staging file and nothing else, but it holds tools that can edit the repository, and expanders have edited it and run a bare `git stash` to "try" a story. Run the block below with `snapshot` right before a batch of expander spawns (a wave, a retry, a Retry with hint, an Edit-outline re-expansion) and with `check` once the batch has returned, before Schema Validation. It records `git status` and the stash of every repository under AIMI_ROOT, ignoring `.aimi/`:
+An expander writes one staging file and nothing else, but it holds tools that can edit the repository, and expanders have edited it and run a bare `git stash` to "try" a story. Run the block below with `snapshot` right before a batch of expander spawns (a wave, a retry, a Retry with more detail, a re-expansion after Change the story list) and with `check` once the batch has returned, before Schema Validation. It records `git status` and the stash of every repository under AIMI_ROOT, ignoring `.aimi/`:
 
 ```bash
 TREE_GUARD_MODE="[snapshot or check]"

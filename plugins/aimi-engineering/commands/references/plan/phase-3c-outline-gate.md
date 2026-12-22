@@ -18,6 +18,11 @@ When `INTERACTIVE_MODE` is `agent` or `--non-interactive` was passed:
   [warn] ... and N more entries with potential outline gaps.
   ```
   (emit only the lines present in `outlineWarnings` — the examples above show the possible formats)
+- Emit the `[warn] lifecycle stage` and `[warn] single-item reader` lines of Phase 3b.5 (`phase-3b5-ownership.md`), one per stage or reader with no owner, and its `[warn] single-item readers:` lines, **before** the auto-approve line.
+- When the `.aimi` root is not a git repository and `outline_repositories` names exactly one repository, emit this line **before** the wave summary:
+  ```
+  [plan] one repository takes part (non-interactive): <repository>
+  ```
 - Emit the wave summary line **before** the auto-approve line (`W` is the number of `outlineWaves`; entries of one wave are space-separated, waves are separated by ` | `; no contracts at all reads as one wave):
   ```
   [plan] outline waves (W): 01 02 | 03 | 04
@@ -40,13 +45,27 @@ Outline (N stories):
 …
 ```
 
-Append `[produces P, consumes C]` to each line from `outlineCounts`, then one wave line below the list (same format as above, `W` is the number of `outlineWaves`):
+Append `[produces P, consumes C]` to each line from `outlineCounts`; when the `.aimi` root is not a git repository, also append ` (<repository>)` from `outline_repositories`, sanitized as in Phase 3d. Then one wave line below the list (same format as above, `W` is the number of `outlineWaves`):
 
 ```
 Waves (W): 01 02 | 03 | 04
 ```
 
+When `ownershipLines` (Phase 3b.5) is non-empty, rebuild it from the current outline and show it below the wave line, in the reader's language, under a line saying these are the lifecycle stages and the code that reads only one item, with the story that builds or changes each. Readers with the same owner are joined on one line, as Phase 3b.5 says. A line ending in `→ none` is a stage no story builds or a reader no story changes: the user adds a story for it with Add or widens one with Rename, or answers that it is not needed. Record that answer in `oqDecisions[]` as `{"anchor": "outline:edit:not-needed", "source": "outline", "text": "<each stage anchor or reader <path>:<line> it covers>", "resolution": "not needed"}`, one entry that a later answer extends, and re-present the gate. A `not checked` line says the research behind it never looked for such readers, and a `partial` line names the files it left unopened, so the list may be missing some.
+
 When `outlineContractErrors` is non-empty (see the Phase 3b Outline Contract Check), show each as `[error] <code>: <message>` before the picker. **Approve is refused while any stands**: re-present the gate with the errors, and the wave line is omitted because there are no waves.
+
+When the `.aimi` root is not a git repository and `outline_repositories` names exactly one repository, ask once before the picker:
+
+```choice
+What changes for you: every story lands in <repository>; the other repositories of this folder get no changes.
+Only one repository takes part in this plan: <repository>. Continue with a one-repository plan, or change the list first?
+Options:
+Continue (Recommended) — Write every story for <repository> only. If wrong, a repository you meant is left out; a later plan covers it.
+Change the list — Give a story another repository. If wrong, you spend one more step.
+```
+
+Record `{"anchor": "outline:edit:repository", "source": "outline", "text": "Only one repository takes part: <repository>", "resolution": "continue" or "change the list"}` in `oqDecisions[]`; the picker follows, with no new option.
 
 When the outline contains more than 15 entries, prepend a warning line:
 ```
@@ -61,14 +80,17 @@ When `outlineWarnings` is non-empty, prepend each line from `outlineWarnings` as
 ```
 (emit only the lines present in `outlineWarnings` — the examples above show the possible formats)
 
-Present via AskUserQuestion with these options:
+Present via AskUserQuestion with this block, an English template translated at run time under the Adaptive Language Rule (`commands/references/user-communication.md`). The five options are the actions of an edit loop, so none is recommended and none carries a cost line:
 
-```
-Approve — proceed to expansion
-Rename <idx> — change a story title/summary
-Add — insert a new story at a position
-Remove <idx> — remove a story from the outline
-Reorder — change story order
+```choice edit
+What changes for you: each story is written out in full only after you approve this list, so this is the cheapest moment to change what gets built.
+Do you approve this list of stories, or do you want to change it first?
+Options:
+Approve — Start writing each story in full, exactly as listed.
+Rename <idx> — Change the title and summary of one story.
+Add — Insert a new story at a position you choose.
+Remove <idx> — Take one story out of the list.
+Reorder — Change the order of the stories.
 ```
 
 **Foundation carve-out (when the outline carries at least one foundation entry, Phase 3b's Foundation-first rule):** the **protected set** is every current outline entry whose own `foundationEntry` field is `true` — identify them by that field, never by position alone, though the Foundation-first rule guarantees they occupy the contiguous front block `"01"` … `"0M"`, where `M` is the number of protected entries. Each protected entry is the foundation story of the repository named by its own `foundationProject` and is immutable through this gate. Reject the operation and re-present the gate when the user selects:
@@ -98,7 +120,7 @@ No `oqDecisions[]` entry is recorded for a rejected edit. **Rename** of a protec
 **For each edit operation:**
 
 - **Approve**: exit the loop, proceed to Phase 3d.
-- **Rename `<idx>`**: ask for the new title and summary, and for the entry's `produces` and `consumes` (offer the current ones as the default); update `outline.json` entry at `idx`. Record in `oqDecisions[]`:
+- **Rename `<idx>`**: ask for the new title and summary, and for the entry's `produces` and `consumes` (offer the current ones as the default) and, in a non-git root, its repository (`project`, default the current one); update `outline.json` entry at `idx`. Record in `oqDecisions[]`:
   ```json
   {
     "anchor": "outline:edit:<idx>",
@@ -108,7 +130,7 @@ No `oqDecisions[]` entry is recorded for a rejected edit. **Rename** of a protec
   }
   ```
   Increment `outlineEditCount`. Rewrite `outline.json`. Re-run the contract check. Re-present the gate.
-- **Add**: ask for position (after which `idx`), the new title/summary and the entry's `produces` and `consumes`; insert the entry, renumber all subsequent `idx` values. Record in `oqDecisions[]`:
+- **Add**: ask for position (after which `idx`), the new title/summary, the entry's `produces` and `consumes` and, in a non-git root, its repository (`project`); insert the entry, renumber all subsequent `idx` values. Record in `oqDecisions[]`:
   ```json
   {
     "anchor": "outline:edit:<new-idx>",
@@ -143,7 +165,7 @@ Loop until the user selects **Approve**.
 
 ### Edit Outline After Expansion
 
-Reached from the `Edit outline` option of the Failure Budget (Phase 3d) and of the Phase 3d.5 Unresolved Gate, never otherwise. **Interactive only**: the option is not offered when `INTERACTIVE_MODE=agent` (specFlow:CriticalQ3). It lets the outline change after stories were expanded without throwing the expansion away: a pure index shift is renamed by a verb, and only the stories the edit really affects are expanded again.
+Reached from the `Change the story list` option of the Failure Budget (Phase 3d) and of the Phase 3d.5 Unresolved Gate, never otherwise. **Interactive only**: the option is not offered when `INTERACTIVE_MODE=agent` (specFlow:CriticalQ3). It lets the outline change after stories were expanded without throwing the expansion away: a pure index shift is renamed by a verb, and only the stories the edit really affects are expanded again.
 
 1. **Keep the outline as it was.** Copy it under a name that ends in `-outline.json`, so `story-merge` reads it as a sidecar and the staging guard's `NN-` pattern never meets it:
 
@@ -162,9 +184,9 @@ Reached from the `Edit outline` option of the Failure Budget (Phase 3d) and of t
    printf '%s' "$SHIFT_REPORT" | jq -c '{renamed, removed, reexpand, expand, auditInvalidated}'
    ```
 
-   A non-zero exit changed nothing: surface the verb's message, copy `pre-edit-outline.json` back over `outline.json`, and return to the gate that offered `Edit outline`.
+   A non-zero exit changed nothing: surface the verb's message, copy `pre-edit-outline.json` back over `outline.json`, and return to the gate that offered `Change the story list`.
 
-   A story whose own `summary` was edited is in `reexpand`, so narrowing a story's scope here expands that story again. When `auditInvalidated` is `false` the edit changed nothing a story reads: say so, skip steps 4 to 6, and return to the gate that offered `Edit outline` with its findings as they were.
+   A story whose own `summary` was edited is in `reexpand`, so narrowing a story's scope here expands that story again. When `auditInvalidated` is `false` the edit changed nothing a story reads: say so, skip steps 4 to 6, and return to the gate that offered `Change the story list` with its findings as they were.
 
 4. **Delete before re-spawning.** For every idx in `reexpand`, delete its staged file with Bash `rm -f "$RUN_DIR/<idx>-<slug>.json"` (the name is `renamed[].file` when the file moved, otherwise unchanged) before its expander is spawned: the staging guard denies a Write over an existing `NN-*.json`, and a kept file still carries a token to a removed entry that the new numbering now aliases. Never Edit or Write a staged file by hand. An `expand` idx has no file to delete.
 

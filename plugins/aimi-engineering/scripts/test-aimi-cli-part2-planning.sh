@@ -5777,11 +5777,14 @@ test_validate_outline() {
   echo ""
   echo "=== validate-outline: contract check, waves, refusals ==="
 
-  local dir=".aimi/.outline-vo-$$"
-  mkdir -p "$dir"
-  printf '%s' '[{"idx":"01","title":"A","summary":"s","produces":["sym:foo"]},{"idx":"02","title":"B","summary":"s","consumes":["sym:foo","ext:path:src/old.py"]}]' > "$dir/ok.json"
-  printf '%s' '[{"idx":"01","title":"A","summary":"s","consumes":["sym:ghost"]}]' > "$dir/bad.json"
-  printf '%s' '[{"idx":"01","title":"A","summary":"s"},{"idx":"02","title":"B","summary":"s"}]' > "$dir/plain.json"
+  # This suite's root is a plain, non-git folder, so every outline entry names a
+  # child repository (the layout validate-outline checks against); a throwaway
+  # one holds a .git entry for the length of this function.
+  local dir=".aimi/.outline-vo-$$" repo="vo-repo-$$"
+  mkdir -p "$dir" "$repo/.git"
+  printf '%s' '[{"idx":"01","title":"A","summary":"s","project":"'"$repo"'","produces":["sym:foo"]},{"idx":"02","title":"B","summary":"s","project":"'"$repo"'","consumes":["sym:foo","ext:path:src/old.py"]}]' > "$dir/ok.json"
+  printf '%s' '[{"idx":"01","title":"A","summary":"s","project":"'"$repo"'","consumes":["sym:ghost"]}]' > "$dir/bad.json"
+  printf '%s' '[{"idx":"01","title":"A","summary":"s","project":"'"$repo"'"},{"idx":"02","title":"B","summary":"s","project":"'"$repo"'"}]' > "$dir/plain.json"
   printf '%s' '{"idx":"01"}' > "$dir/object.json"
 
   local output exit_code
@@ -5805,7 +5808,7 @@ test_validate_outline() {
   output=$("$CLI" validate-outline 2>&1) && exit_code=0 || exit_code=$?
   assert_contains "--outline <path> is required" "$output" "validate-outline: a missing --outline is refused"
 
-  rm -rf "$dir"
+  rm -rf "$dir" "$repo"
 }
 
 test_outline_shift() {
@@ -9392,7 +9395,7 @@ test_split_detect_exit_codes_and_bad_input() {
 # underneath "." to execute in. split-detect must refuse the pair rather than
 # binding to a parent folder with nothing to run, while staying a query: exit
 # 0, mode "none", empty pool shape, and a degradedReason naming the condition
-# and the --split full-stack re-plan instruction.
+# and the re-run /aimi:plan remedy.
 # Numbered TC50 (not TC47) to stay globally unique -- TC47-TC49 are already
 # used by the story-merge project-axis tests earlier in this file.
 test_split_detect_refuses_unrooted_pair_in_non_git_aimi_root() {
@@ -9417,8 +9420,8 @@ test_split_detect_refuses_unrooted_pair_in_non_git_aimi_root() {
   local reason; reason=$(printf '%s' "$out" | jq -r '.degradedReason')
   assert_contains "git repository" "$reason" \
     "TC50: degradedReason names the non-git AIMI_ROOT condition"
-  assert_contains "--split full-stack" "$reason" \
-    "TC50: degradedReason instructs the reader to re-plan with --split full-stack"
+  assert_contains "re-run /aimi:plan" "$reason" \
+    "TC50: degradedReason instructs the reader to re-run /aimi:plan"
 
   rm -rf "$d"
 }
@@ -9484,7 +9487,7 @@ test_split_detect_dir_scope_refusal_matches_flat_scope() {
   assert_eq "0" "$(printf '%s' "$out" | jq -r '.activeCount')" "TC52: activeCount is 0"
   local reason; reason=$(printf '%s' "$out" | jq -r '.degradedReason')
   assert_contains "git repository" "$reason" "TC52: degradedReason names the condition under --dir too"
-  assert_contains "--split full-stack" "$reason" "TC52: degradedReason instructs re-plan under --dir too"
+  assert_contains "re-run /aimi:plan" "$reason" "TC52: degradedReason instructs re-run of /aimi:plan under --dir too"
 
   rm -rf "$d"
 }

@@ -171,7 +171,15 @@ INTERACTIVE_MODE=$($AIMI_CLI detect-interactivity)
 echo "visual-gate: interactivity=$INTERACTIVE_MODE"
 ```
 
-- **`INTERACTIVE_MODE=picker`:** ask exactly one `AskUserQuestion`, showing the reviewer's `divergences[]`. Option A, the default and least disruptive, is **Leave the phase failing**; the trailing "Other" option is **Accept the divergences**, answered with a typed reason. Anything that is not an explicit Other answer carrying a reason — a decline, silence, any other option — leaves the phase failing. A typed reason is sanitized per `${CLAUDE_PLUGIN_ROOT}/commands/references/sanitization.md`'s Base Rules before it reaches `--reason`.
+- **`INTERACTIVE_MODE=picker`:** ask exactly one `AskUserQuestion`, showing the reviewer's `divergences[]`. Option A is the default; the trailing "Other" option is **Accept the divergences**, answered with a typed reason.
+  ```choice
+  What changes for you: the screens built in this phase differ from the prototype as listed, and your answer decides whether the phase stays failing or moves on with those differences accepted.
+  How should the phase treat these differences from the prototype?
+  Options:
+  A — Leave the phase failing (Recommended) — Nothing is accepted on your behalf, and it is what an unattended run does. If wrong, the phase stays blocked over differences you were fine with; running /aimi:execute again re-checks it.
+  Other — Type a reason to accept the differences; the phase then moves on to checking the product in use.
+  ```
+  Anything that is not an explicit Other answer carrying a reason — a decline, silence, any other option — leaves the phase failing. A typed reason is sanitized per `${CLAUDE_PLUGIN_ROOT}/commands/references/sanitization.md`'s Base Rules before it reaches `--reason`.
 - **`INTERACTIVE_MODE=agent`:** never ask this question and never record `accepted` — an unattended run cannot own an acceptance. The phase is left failing unconditionally.
 
 **Accepting** records the verdict, satisfies the gate and falls through to Phase Usage Validation. Compose the sanitized reason in the quoted heredoc so its bytes reach the verb unexpanded:

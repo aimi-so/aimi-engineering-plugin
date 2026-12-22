@@ -5,6 +5,10 @@ description: Route every GitHub or GitLab action through the CLI's forge verbs, 
 
 # Forge
 
+In Codex, read the runtime instructions in
+`../aimi-workflow/SKILL.md` relative to this skill before following any
+Claude Code-specific tool calls or path examples.
+
 Every action on the forge goes through a forge verb of `$AIMI_CLI`. The verbs resolve the remembered account, detect GitHub or GitLab, answer in one JSON envelope and degrade the same way on both. Never type a raw forge command for these actions; if no verb covers one, say so and stop.
 
 ## Resolve the CLI

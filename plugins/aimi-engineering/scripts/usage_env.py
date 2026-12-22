@@ -48,7 +48,8 @@ authority: nothing executable is read back from it. The manager always comes
 from the wrapper (`--manager`, resolved beside the CLI) and is never persisted;
 `down` re-reads each project's cleanup steps from the trusted recipe instead of
 the copy in the file; every directory taken from the file (a repository
-worktree, a server toplevel) must resolve inside `--aimi-root`, and a server
+worktree, a server toplevel) must resolve inside `--aimi-root` except for
+a Codex worktree independently matched to its project and branch by Git. A server
 target must be `--root` or a valid branch name, or it is skipped. A state file
 git tracks is refused outright by `up` and `down`, the rule
 `deps_recipe.config_is_tracked` already applies to the config, because a
@@ -411,6 +412,9 @@ def _parse_repos(aimi_root, specs):
             worktree = os.path.realpath(os.path.join(container_dir, branch))
             if not _within(worktree, os.path.realpath(container_dir)) or worktree == os.path.realpath(container_dir):
                 raise Refusal("--repo '%s' resolves outside .worktrees/" % spec)
+            if os.environ.get("AIMI_HOST") == "codex" and not os.path.lexists(worktree):
+                from codex_worktree import registered
+                worktree = registered(toplevel, branch) or worktree
             if not os.path.isdir(worktree):
                 raise Refusal("--repo '%s': container directory %s does not exist" % (spec, worktree))
             repo["branch"] = branch
@@ -940,6 +944,15 @@ def _op_down(args):
             if recipe is None:
                 note("cleanup %s skipped: %s" % (project, reason))
             worktree = _confined_dir(repo.get("worktree"), aimi_root)
+            branch = repo.get("branch")
+            if (worktree is None and os.environ.get("AIMI_HOST") == "codex"
+                    and isinstance(branch, str) and BRANCH_RE.fullmatch(branch)):
+                try:
+                    resolved = _parse_repos(aimi_root, [project + "=" + branch])[0]
+                    if resolved["worktree"] == repo.get("worktree"):
+                        worktree = resolved["worktree"]
+                except Refusal:
+                    pass
             for n, cmd in enumerate(steps, 1):
                 argv, problem = _argv_for(cmd, worktree or "/")
                 if argv is None or worktree is None:

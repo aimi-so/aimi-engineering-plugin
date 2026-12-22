@@ -18,17 +18,28 @@ When `INTERACTIVE_MODE=agent`, ask nothing and change nothing. Emit exactly one 
 
 ### Interactive mode
 
-Present **one** AskUserQuestion. Say which branch it is, how many commits origin has that the local branch does not (`behind`), and how many local commits origin does not have (`ahead`).
+Present **one** AskUserQuestion. The question names the branch, how many commits origin has that the local branch does not (`behind`), and how many local commits origin does not have (`ahead`), in the opening line of the block. The block is an English template; translate it at run time under the Adaptive Language Rule in `user-communication.md` and fill each `<...>` placeholder.
 
 When `divergence` is `local-behind`, offer exactly these three options, in this order:
 
-```
-Update — fast-forward the local branch to origin, then plan
-Continue — plan against the local tree as it is
-Stop — end here; nothing is written
+```choice
+What changes for you: origin has <behind> newer commit(s) that your local <branch> does not, so a plan written now would not see them.
+Which code should the plan be written against?
+Options:
+Update (Recommended) — The plan then matches the newest code the stories will run against. If wrong, your local branch moves ahead to commits you have not reviewed; resetting the branch to its earlier commit undoes it, and git refuses the update when a local change would be overwritten.
+Continue — The plan is written against your local code as it is, without origin's newer commits. If wrong, stories may clash with commits you did not have; update the branch and plan again to fix that.
+Stop — Nothing is written. If wrong, you only lose this run; nothing needs undoing and you can start again at any time.
 ```
 
-When `divergence` is `diverged`, a fast-forward is impossible, so offer only `Continue` and `Stop`, and say that the two sides must be reconciled by hand if the person wants origin's commits in the plan.
+When `divergence` is `diverged`, a fast-forward is impossible, so offer only `Continue` and `Stop`, and say that the two sides must be reconciled by hand if the person wants origin's commits in the plan. The same two-option block is asked again after `UPDATE=failed`:
+
+```choice
+What changes for you: the plan cannot include the <behind> newer commit(s) on origin, so it is written against your local <branch> as it is unless you stop and bring the two sides together by hand.
+Which code should the plan be written against?
+Options:
+Continue (Recommended) — Your local code is what you can see and run right now, so the plan describes work you can check. If wrong, stories may miss origin's commits; reconcile the two sides by hand and plan again to fix that.
+Stop — Nothing is written, so you can reconcile the two sides first. If wrong, you only lose this run; nothing needs undoing.
+```
 
 - **[Update]:** run the block below with the `branch` value from `BRANCH_DIVERGENCE`. It moves the branch only when that loses nothing, and git refuses it when a local change would be overwritten.
 

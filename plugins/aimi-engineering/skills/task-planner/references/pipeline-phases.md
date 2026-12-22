@@ -195,8 +195,11 @@ Task subagent_type="aimi-engineering:research:aimi-codebase-researcher"
            topicSlug: [topicSlug]
            Look for: existing patterns, CLAUDE.md guidance, similar features,
            technology familiarity, file structure conventions.
+           [If SINGLE_ITEM_RULES was echoed]: SINGLE_ITEM_RULES: [SINGLE_ITEM_RULES]
            outputPath: .aimi/research/YYYY-MM-DD-[topicSlug]-[RUN_TS]-codebase.md"
 ```
+
+`SINGLE_ITEM_RULES` is resolved beside `$AIMI_CLI` as the skill's Phase 1 shows; without it the research file has no `## Single-Item Readers` section, which reads as a check that did not run.
 
 **What to extract:** File paths, naming conventions, architectural patterns, relevant existing code.
 
@@ -318,6 +321,7 @@ Merge all findings into a structured consolidation with these sections:
 3. **File References** — Concrete file paths relevant to the feature, grouped by concern (schema, backend, UI, config)
 4. **Learnings** — Institutional knowledge from `.aimi/solutions/`: gotchas, past mistakes, proven approaches
 5. **External Insights** — Best practices and framework guidance from external research (empty if Phase 1.5b was skipped)
+6. **Single-Item Readers** — the `## Single-Item Readers` section of the codebase research file (`commands/references/single-item-readers.md`), copied line by line, never summarized, with `reads:` and `why:` sanitized as that file says, and its `Partial:` line when it has one. The section lives in the file body, so read it there. `None` gives `None (checked)`; a file without the section gives `Not checked`.
 
 This consolidated context feeds into Phase 2 and Phase 3.
 
@@ -385,7 +389,8 @@ Using the consolidated research and spec-flow output:
 9. **Populate `implementation` object** when research provides sufficient context (see below)
 10. **Assign `verification` strategy** based on story type (see below)
 11. **Detect and attach `gate` objects** using heuristics (see below)
-12. Run validation checklist
+12. **Give every single-item reader a story.** For each reader of class `all` in section 6 of the consolidation, the story that edits its file lists it in `implementation.files`, with a task that makes it handle every instance and a criterion that holds with two instances. A reader of class `undecided` gets a story note flagged "Single-item reader not decided", since this pipeline asks no question.
+13. Run validation checklist
 
 ### Project Assignment Rules
 

@@ -26,6 +26,17 @@ Plugin development notes, moved out of `plugins/aimi-engineering/CLAUDE.md` so t
 - **The bypass is `AIMI_FORGE_GUARD=off`, exported before the session starts.** An `inline prefix` (`AIMI_FORGE_GUARD=off gh pr create ...`) never reaches the hook, which reads the environment of its own process. See `## Guard Bypass Envs`.
 - **Tests:** `hooks/tests/test_guard_raw_forge.py`, run with the rest of `python3 -m pytest plugins/aimi-engineering/hooks/tests/ -q`.
 
+### CLI auto-approval
+
+`hooks/auto-approve-cli.sh` — a `Bash` PreToolUse hook — answers `permissionDecision: allow` for the plugin's own plumbing: the lines that resolve `$AIMI_CLI` and `$WORKTREE_MGR`, and a call to a whitelisted verb of either. It never denies; anything else gets the host's normal permission check.
+
+- **The decision is for the whole command, line by line.** A command is approved when every line of it is approved on its own; a blank line and a comment count as nothing. The patterns are `grep` calls anchored with `^` and `$`, and grep applies an anchor to each line, so a pattern must only ever be given one line. `line_is_approved` holds them and prints nothing; the loop at the end is the only place that approves. A new pattern goes inside that function and returns 0.
+- **A verb that must prompt also prompts under the resolution one-liner.** The whitelist of Pattern 2 is read for each line, so a block that resolves the CLI and then runs `patch-metadata` is not approved.
+- **A verb call carries nothing else.** `has_metacharacters` refuses `;`, pipes, redirections and command substitution anywhere in the line, a `${...}` that is not a plain `${NAME}`, an `&` or a parenthesis outside quotes, `$'...'`, and a line that leaves a quote open or ends in a backslash. An `&` or a parenthesis inside quotes is fine, because a failure note carries them.
+- **Patterns 11 and 12 hold only as the whole command.** They read a path from `.aimi/cli-path`, a file of the project; in one command with a call, that file would name the program the approved call runs.
+- **What it does not approve, on purpose:** a capture (`X=$($AIMI_CLI <verb>)`), an `echo`, a `cd` or a `jq` beside a resolution line. Most multi-line blocks of `commands/` have one and go to the permission check. To approve one more shape, add its line as a pattern; never relax the rule that every line must match.
+- **Tests:** `hooks/tests/test_auto_approve_cli.py`. Its single-line cases come from the tree; its block cases put every approved line beside a foreign one, in both orders, and run the tree's own blocks whole.
+
 ## Guard Bypass Envs
 
 Hooks support per-guard bypass via environment variables. Set `<name>=off` (or unset to leave the guard active). Bypass is intentional escape hatch — use sparingly and document why.

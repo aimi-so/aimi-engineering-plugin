@@ -40,6 +40,36 @@ A term coined for one explanation, documented nowhere else. Nobody can search fo
 
 Examples: "false root," "bipartition invariant," "token-aware." If a term like this must appear, gloss it in the same sentence on first use. If there is no room to gloss it, cut the term and say what it means instead.
 
+#### Internal Terms
+
+A term is internal when it names plugin machinery the user never creates, names or types. An internal term never appears in a fixed question or option; when one is unavoidable it goes only on a closing `Term:` line (see `## Impact-First Choices`). Matching is whole-word and case-insensitive. The bare word phase is allowed, and `Phase <digit>` means the word phase followed by a digit.
+
+| Term | Why it is internal |
+| --- | --- |
+| `Pass 2` | A stage of the plan pipeline; the user never names it. |
+| `expansion` | The step that turns an outline entry into a full story; internal to planning. |
+| `story-merge` | A command-line step the plan runs on its own; the user never types it. |
+| `staging` | Scratch files the plan writes between its stages; the user never opens them. |
+| `OQ` | Shorthand for an open question; the user reads the question itself. |
+| `researchConflict` | A field name in the plan data; the user sees the disagreement in plain words. |
+| `specFlow` | The name of an analysis step; the user sees what it found. |
+| `Phase <digit>` | A step number inside a command's own flow; the user's phases are named by their roadmap. |
+| `foundation` | The name of the plugin's architecture-proposal step; the user says architecture. |
+| `outline` | A plan file the user never creates, names or types. |
+| `idx` | A position number inside the plan's own lists. |
+| `bundle` | The plugin's name for detected design files; the user knows them as the design they handed over. |
+| `handoff` | A file the plugin writes between phases; the user never creates or types it. |
+| `wave` | A group of stories the executor runs together; the user never groups them. |
+| `cascade` | The executor's rule for skipping dependent stories; internal control flow. |
+| `gate` | A plugin checkpoint; the user sees the question it asks, not the checkpoint. |
+| `sentinel` | A marker value inside the plugin's data; the user never types it. |
+| `recipe` | A command the plugin records for itself; the user confirms a plain command. |
+| `surface` | The plugin's label for what a run delivered to be used; the user names the screen or tool. |
+
+Allowed words: story, phase, plan, branch, roadmap, brainstorm, prototype, commit, test, pull request, audit.
+
+Audit stays allowed because the user types it as a command (`/aimi:design:audit`) and it is plain English.
+
 ### Bucket 3 — Internal ALL-CAPS Code Symbols: classify into Bucket 1 or 2, never leave unclassified
 
 Being real code doesn't put an ALL-CAPS symbol in Bucket 1 — the test is whether a person outside this codebase would recognize it or search for it, not whether it exists in the source.
@@ -57,7 +87,56 @@ This file does not fix any existing hardcoded-language call site — that is sep
 
 ## Prototype-First Options
 
-When a prototype was recorded (a brainstorm `prototype:` entry, or a non-empty `prototypePaths` in plan) and an option matches the prototype's behaviour, that option is option A and carries a recommended label in the reader's language. Every other option names in its label what of the prototype it drops. A question about internal structure the prototype does not show keeps the follow-existing-pattern option-A rule. With several prototypes, the reference is the one the brainstorm recorded last (the kit or the chosen variant). A chosen departure is recorded in `metadata.prototypeSuperseded` in plan (see `phase-4-metadata-context.md`) and in the brainstorm document's decision record in brainstorm.
+When a prototype was recorded (a brainstorm `prototype:` entry, or a non-empty `prototypePaths` in plan) and an option matches the prototype's behaviour, that option is option A and carries a recommended label in the reader's language. Every other option names in its description what of the prototype it drops. A question about internal structure the prototype does not show keeps the follow-existing-pattern option-A rule. With several prototypes, the reference is the one the brainstorm recorded last (the kit or the chosen variant). A chosen departure is recorded in `metadata.prototypeSuperseded` in plan (see `phase-4-metadata-context.md`) and in the brainstorm document's decision record in brainstorm.
+
+## Impact-First Choices
+
+Every fixed question the plugin asks says what changes for the person before it asks, recommends one option with its reason, and states each option's cost and undo. The wording follows this section; the letters, order and count of options stay with `commands/references/interactivity.md` (see Boundaries), and `(Recommended)` is wording that never reorders anything: option A is still the option agent mode picks.
+
+- **Opening line.** The first question line opens with what changes for the user, in the reader's language, before any other text.
+- **One recommendation.** Exactly one option carries a `(Recommended)` suffix, wherever it already sits, and its description starts with the reason for the recommendation. When a prototype was recorded, `## Prototype-First Options` still decides: the prototype-matching option stays option A with the suffix, a differing research view goes in its reason, and every other option names in its description what of the prototype it drops while its label stays 1-5 words.
+- **Label and description.** An option's label (1-5 words) names the result. Its description says what is lost if the choice is wrong and whether it can be undone, and how.
+- **Consent questions.** A question that asks permission to push, publish or open a pull request states what will happen and marks no option as recommended.
+- **Exemptions.** The escape hatch (`Other`) and the actions of an edit loop (`Adjust`, `None - show again`) carry no recommendation, cost or undo text.
+- **Internal terms.** An unavoidable term from `#### Internal Terms` goes only on a closing `Term:` line that glosses it, never in the question or an option.
+
+Worked example, an English template translated at run time:
+
+```choice
+What changes for you: the plan either builds on your current sign-in screen or replaces it, and that decides what you review before merging.
+Which sign-in screen should the plan build on?
+Options:
+A — Keep current screen (Recommended) — Your code already has one that fits the prototype, so the review stays small. If wrong, the new look you wanted is missing; a later plan can still replace it.
+B — Replace it — The new screen matches your wishes exactly but adds files to review. If wrong, you review work you did not need; reverting its commit undoes it.
+C — Other — Type your own answer.
+```
+
+### The choice Block
+
+The grammar below is the one later stories and tests rely on.
+
+- **Info string.** The fence's info string is `choice` for a decision, `choice consent` for a consent question, or `choice edit` for an edit loop. The fence opens with at most 3 spaces of indentation.
+- **Question lines.** They come first. An optional last `Term:` line glosses an unavoidable internal term; for a relayed question, a last `Source:` line names where the question came from (it follows `Term:` when both exist).
+- **Options line.** Exactly one line reads `Options:` after trimming; every option line follows it.
+- **Option line.** Each is an optional `[<condition>] `, then an optional letter and ` — `, then the label, ` — `, the description, and an optional trailing bracketed author note. In a `choice` block exactly one label ends with the `(Recommended)` suffix; a `choice consent` block has none.
+- **Placeholders.** `[...]` and `<...>` spans are placeholders and are stripped before terms are checked.
+- **Language.** The text is an English template translated at run time; a prose branch key that repeats a label changes with the label.
+
+## Ask or Decide
+
+The plugin decides a question alone only when all three conditions hold:
+
+1. The answer does not change what the user gets: behaviour, scope, what is published, schedule.
+2. It is easy to undo later.
+3. There is a clear answer from the existing code pattern or a research consensus, not taste and not a real trade-off.
+
+Security, data (migrations, deletions), new dependencies, interfaces others use and anything published are always asked, whatever the three conditions say. So is a spec-flow question tagged `[Lifecycle]` and rated `Critical`: it names a stage of something the feature creates that no source says who performs, and left undone that stage leaves data empty or wrong. A tagged question rated `Important` or `Nice-to-have` goes through the three conditions like any other.
+
+Before the remaining questions, the plugin shows a "Decided without asking" list in chat, in the reader's language, one line per item: what, the answer, the reason. A contested item becomes a question.
+
+Recording keeps the answer in English. Plan records it in `oqDecisions[]` as `resolution: "decided: <short English label>"`. Brainstorm marks it with a `[decided: <short English label>]` suffix, beside `[resolved: ...]` and `[deferred: ...]`. Agent mode still auto-defers as today.
+
+A relayed question (one a research agent raised) puts its source on the `Source:` line and names the topic in the header. The researcher's text is sanitized before the rewrite: newlines, `$(` and backticks are stripped, and the text is cut to 500 characters. The record keeps the chosen option's short English label.
 
 ## Artifact Language Rule
 
@@ -79,56 +158,58 @@ The rule above covers spoken text. A persisted artifact — anything this plugin
 
 ## Before/After Pairs
 
-Convention: every "Before:" below is real, quoted verbatim text with a citation — a `file:line` pointer, or "session-sourced" when drawn from the assistant's own chat messages in the session that motivated this file (the repo persists no chat transcript, so no `file:line` exists for those). Every "After:" is an authored rewrite of that same passage, written for this file — it cannot also be pre-existing text, since a fixed version of a passage cannot exist verbatim while the defect it fixes is still live. Each pair addresses exactly one problem: density (too many facts packed into too few sentences) or untranslated jargon (an unglossed Bucket 2 term).
+Convention: every "Before:" below is real, quoted verbatim text with a citation: a `file:line` pointer, a `<commit>:<file>:<line>` pointer when the live text has since been rewritten (the commit is a merge base on the default branch, so it stays reachable after a squash merge), or "session-sourced" when drawn from the assistant's own chat messages in the session that motivated this file (the repo persists no chat transcript, so no `file:line` exists for those). An "After:" is either an authored rewrite of that same passage, written for this file, or a copy of live text cited as `<file>:<line>`; an After citing a live location is checked against that location by `scripts/tests/test_choice_examples.py`, so it cannot describe a fix that was not applied. Each pair addresses exactly one problem: density (too many facts packed into too few sentences) or untranslated jargon (an unglossed Bucket 2 term).
 
-### 1. Untranslated jargon — Pass 2 failure options
+### 1. Stories that failed to write
 
-Source: `plan.md:2014-2019`.
-
-Before:
+Before: `9da8db6945f3:plugins/aimi-engineering/commands/references/plan/phase-3d-validate-retry.md:58`
 ```
 Pass 2 expansion failed for N story(ies):
 <list of failed idx + title>
+  held back, never spawned: <idx + title> (producer <idx> failed)   [one line per held-back entry, beneath its producer]
 Options:
   Skip failed — proceed to story-merge without them
   Retry with hint — provide additional context for failed stories, then re-expand
   Abort — stop plan generation
+  Edit outline — change the outline and re-expand only what the edit affects   [interactive mode only]
 ```
 
-After:
+After: `plugins/aimi-engineering/commands/references/plan/phase-3d-validate-retry.md:68`
 ```
-Couldn't finish detailing N of your stories:
-<list of failed idx + title>
-
-What would you like to do?
-  Skip them — continue without these N stories
-  Add more detail — give extra context, then retry just these
-  Stop — cancel this planning run
-```
-
-Checkable: grep the block for `Pass 2|expansion|story-merge` (case-insensitive) — zero matches; every internal pipeline-stage name is replaced with plain language.
-
-### 2. Untranslated jargon — Greenfield Foundation Gate options
-
-Source: `plan.md:1278-1281` — real, quoted verbatim in the original Portuguese (`"Pular — planejar sem foundation"`, et al.); translated into English below per the Adaptive Language Rule above and this file's own English-only convention.
-
-Before:
-```
-[foundationMode=greenfield] Accept — use the proposed architecture
-[foundationMode=brownfield] Accept — capture the existing conventions
-Adjust — describe changes
-Skip — plan without foundation
+What changes for you: N of your planned stories could not be written, so the plan either tries them again, leaves them out, or stops, and that decides which planned work reaches your task list.
+Stories that failed: <list of failed idx + title>
+Not started because they need a story that failed: <idx + title> (needs <idx>)
+How should the plan handle the stories that failed?
+Options:
+Retry with more detail (Recommended) — Without a retry the failed stories and every story that needs them leave the plan, and one more try with extra context from you is the cheapest way to keep them. If wrong, you spend a round on stories that may fail again; nothing is written yet, so every other option is still open afterwards.
+Continue without them — Planning goes on with the stories that were written. If wrong, the failed stories and the stories that need them are missing from your task list; running the plan again brings them back.
+Abort — Planning stops and no task list is written this run. If wrong, the stories that did succeed are discarded too; running the plan again starts over.
+Change the story list — Edit the list of planned stories and only the stories your change affects are written again. If wrong, a story you reword or remove is no longer planned the way it was; you can change the list again.  [interactive mode only]
 ```
 
-After:
+Checkable: `scripts/tests/test_choice_examples.py` checks that the After equals the live `choice` block at its cited line and that the Before equals the text at the cited commit; it fails when the live block drifts from the After.
+
+### 2. Reviewing the proposed architecture
+
+Before: `9da8db6945f3:plugins/aimi-engineering/commands/references/plan/phase-1-9-decision-and-recording.md:29`
 ```
 [foundationMode=greenfield] Accept — use the proposed architecture
 [foundationMode=brownfield] Accept — capture the existing conventions
 Adjust — describe changes
-Skip — plan without reviewing the proposed architecture first
+Skip — plan without a foundation
 ```
 
-Checkable: no bare internal feature name ("foundation") appears in an option's text without a plain-language gloss in the same clause.
+After: `plugins/aimi-engineering/commands/references/plan/phase-1-9-decision-and-recording.md:31`
+```
+What changes for you: the plan either builds on an architecture proposed for this new project or leaves each story to choose its own layout, and that decides how consistent the new code is.
+Should the plan use the proposed architecture?
+Options:
+Accept (Recommended) — The project is new, so one shared architecture now keeps every story consistent. If wrong, stories follow a layout you would not have picked; nothing is written until the stories run, and planning again changes it.
+Adjust — Describe your changes and the proposal is redrafted before you decide.
+Skip — Plan without reviewing the proposed architecture first. If wrong, each story picks its own layout and the code may end up inconsistent; planning again brings the proposal back.
+```
+
+Checkable: `scripts/tests/test_choice_examples.py` checks that the After equals the live `choice` block at its cited line and that the Before equals the text at the cited commit; it fails when the live block drifts from the After.
 
 ### 3. Untranslated jargon — outline warning preamble
 

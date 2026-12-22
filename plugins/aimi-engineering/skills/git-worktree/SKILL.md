@@ -6,24 +6,30 @@ license: MIT (NOTICE.md)
 
 # Git Worktree Manager
 
+In Codex, read the runtime instructions in
+`../aimi-workflow/SKILL.md` relative to this skill before following any
+Claude Code-specific tool calls or path examples.
+
 This skill manages Git worktrees for reviewing PRs in isolation or working on features in parallel.
 
 ## What This Skill Does
 
-- **Create worktrees** from main branch with clear branch names
+- **Create worktrees** from the current or specified branch with clear branch names
 - **List worktrees** with current status
 - **Switch between worktrees** for parallel work
 - **Clean up completed worktrees** automatically
 - **Interactive confirmations** at each step
 - **Automatic .gitignore management** for worktree directory
-- **Automatic .env file copying** from main repo to new worktrees
+- **Automatic .env file copying** for the repository-local layout
 - **Manage a dev server** (`serve start|stop|status`) for a worktree, with a readiness probe, an ownership check, and a bind-address verification that refuses and kills any listener that isn't actually loopback-only
 
 ## CRITICAL: Always Use the Manager Script
 
-**NEVER call `git worktree add` directly.** Always use the `worktree-manager.sh` script.
+Use `worktree-manager.sh` for creation, including the `--codex` layout.
+When the host requires its own creation tool, follow its instructions and
+the external checkout rules in `../aimi-workflow/SKILL.md`.
 
-The script handles critical setup that raw git commands don't:
+The repository-local layout uses these setup steps.
 1. Copies `.env`, `.env.local`, `.env.test`, etc. from main repo
 2. Ensures `.worktrees` is in `.gitignore`
 3. Creates consistent directory structure
@@ -97,7 +103,7 @@ Creates a new worktree with the given branch name.
 
 **Options:**
 - `branch-name` (required): The name for the new branch and worktree
-- `from-branch` (optional): Base branch to create from (defaults to `main`)
+- `from-branch` (optional): Base branch to create from (defaults to the current branch or detached HEAD)
 
 **Example:**
 ```bash
@@ -106,10 +112,32 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/git-worktree/scripts/worktree-manager.sh creat
 
 **What happens:**
 1. Checks if worktree already exists
-2. Updates the base branch from remote
+2. Resolves the local starting reference
 3. Creates new worktree and branch
-4. **Copies all .env files from main repo** (.env, .env.local, .env.test, etc.)
+4. Copies eligible environment files when creating a repository-local worktree.
 5. Shows path for cd-ing to the worktree
+
+### External Codex worktrees
+
+With `AIMI_HOST=codex`, add `--codex` to `create` for the external layout.
+The manager calls Git under `$CODEX_HOME/worktrees/<unique-name>/<repo>`
+(default `~/.codex/worktrees`). For a custom root, export the absolute
+`AIMI_CODEX_WORKTREE_ROOT` for all CLI and manager calls. Keep
+`WORKTREE_PATH` and `WORKTREE_BASE` from stdout. Attachment to the chat
+is handled by the host separately.
+
+The manager reuses a matching Git registration, including borrowed
+checkouts. `list` labels them `[external]`. Only newly created external
+checkouts receive an Aimi ownership record in Git metadata. External
+creation skips environment files. An authorized `copy-env <branch>`
+copies missing, ignored .env and .dev.vars files from the main repository,
+skipping symlinks, backups, examples and existing destinations.
+
+Use named `remove` from the creating checkout after all workers and servers
+have stopped. For external checkouts, bulk cleanup is intentionally excluded.
+Borrowed checkouts, dirty trees, modified local environment files and parents
+with owned children are protected.
+Pre-existing branches survive removal. Use `--keep-branch` for deliverables.
 
 ### `list` or `ls`
 

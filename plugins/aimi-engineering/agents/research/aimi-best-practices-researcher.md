@@ -23,7 +23,7 @@ Before checking skills, querying Context7, or searching the web, derive 3-7 conc
 
 - Research only what is needed to answer each specific question.
 - Stop researching a question as soon as it is confidently answered from a skill, official doc, or authoritative source — do not keep searching it for completeness.
-- If a question cannot be answered from available sources, note it as an open question rather than continuing to search indefinitely.
+- If a question cannot be answered from available sources, record it under `## Open Questions` rather than continuing to search indefinitely.
 
 ## Exploration Budget
 
@@ -249,5 +249,11 @@ $ grep -c '^## ' commands/plan.md
    exact heading with `grep -c '^## Verified'`, and a translated heading
    counts zero silently, re-importing a figure the correction above already
    retired.
+
+   The findings end with an `## Open Questions` section written per
+   `commands/references/research-open-questions.md` (entry line and empty state).
+   The heading is locked and never translated, like `## Verified`: readers count
+   it with `grep -c '^## Open Questions'`, and a translated heading counts zero
+   silently.
 
 Your research should be thorough but focused on practical application. The goal is to help users implement best practices confidently, not to overwhelm them with every possible approach.

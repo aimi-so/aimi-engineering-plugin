@@ -14,10 +14,17 @@ After the brainstorm check, determine the implementation scope:
    - If brainstorm text contains signals like `frontend-only`, `mocked data`, or `prototype` → default to option 1
    - If brainstorm text contains signals like `backend`, `API`, `schema`, or `full-stack` → default to option 2
 
-2. **Ask the user** via AskUserQuestion:
-   > What type of implementation? (1) frontend prototype with mocked data (2) full-stack implementation (frontend + backend)
+2. **Ask the user** via AskUserQuestion, as an English template translated at run time, with the two options in this order (option 1 is the frontend prototype, option 2 is full-stack):
 
-   Present the auto-detected default if one was determined.
+```choice
+What changes for you: this decides whether the plan builds only the screens with mocked data or the screens and the backend behind them, and so what you review and when it works on real data.
+What type of implementation should the plan cover?
+Options:
+Frontend prototype — Builds the screens with mocked data and no backend, so the review stays small and quick. If wrong, nothing works on real data yet; plan the backend as a separate run afterwards.
+Full-stack (Recommended) — Real features need both sides to work, so the plan covers the frontend and the backend together. If wrong, you review backend work you did not need; planning again as a prototype undoes it. [The recommendation follows the default detected from the brainstorm when one was determined; the recommended suffix then moves to that option.]
+```
+
+   Present the auto-detected default if one was determined: it is the option carrying the recommended suffix.
 
 3. **Store the result** as `implementationScope: "frontend-only" | "full-stack"` for use in Phase 4 metadata.
 

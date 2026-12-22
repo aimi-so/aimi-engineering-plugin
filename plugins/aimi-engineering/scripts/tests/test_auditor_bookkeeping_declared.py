@@ -96,7 +96,7 @@ def test_exemption_scope_is_narrow():
     assert "finalize-owned path" in c3
 
 
-def test_nine_concern_headings_unchanged():
+def test_ten_concern_headings_unchanged():
     heads = re.findall(r"^### (\d+)\. ", _agent(), re.M)
-    assert heads == [str(n) for n in range(1, 10)]
-    assert "nine-concern audit" in _agent()
+    assert heads == [str(n) for n in range(1, 11)]
+    assert "ten-concern audit" in _agent()

@@ -3896,6 +3896,54 @@ def validate_tasks(docs, tasks_file, project_root, fields, warn):
                     + ": " + finding
                 )
 
+    # R31 -- verification.prototypeView, the one prototype screen a visual story
+    # names as {path, anchor}. Appended AFTER R30 for R17's reason: a rule below
+    # the last one can only add lines after everything already recorded, so a
+    # tasks file without the key validates byte for byte as before. A present
+    # key is an ERROR, R30's reasoning held: it is a record a later phase reads
+    # as the screen to render and compare, so a malformed or unresolvable one is
+    # a record its reader cannot use. A visual story that names NO screen in a
+    # plan that carries prototypes is only a WARNING, so a tasks file written
+    # before the key existed still validates with exit 0; the refusal at plan
+    # time belongs to validate-staging. prototype_view is imported only when a
+    # story carries the key, so a file with neither the key nor a prototype
+    # never loads it. The finding text is prototype_view_findings', stated
+    # nowhere else, and its paths are confined through confined_spec_path.
+    prototype_paths = (
+        doc0_metadata.get("prototypePaths") if isinstance(doc0_metadata, dict) else None
+    )
+    # metadata.prototypeDerived lists the prototypes the brainstorm marks role
+    # visual; a prototypeView naming one is refused. Absent means every
+    # prototype is its own original, and nothing changes.
+    prototype_derived = (
+        doc0_metadata.get("prototypeDerived") if isinstance(doc0_metadata, dict) else None
+    )
+    for doc in docs:
+        for story in _stories(doc):
+            verification = story.get("verification") if isinstance(story, dict) else None
+            if not isinstance(verification, dict):
+                continue
+            story_id = jq_tostring(jq_index(story, "id", ".userStories[]"))
+            if "prototypeView" in verification:
+                from prototype_view import prototype_view_findings
+
+                for finding in prototype_view_findings(
+                    story, prototype_paths, project_root, prototype_derived
+                ):
+                    errors.append(tasks_file + ": " + story_id + ": " + finding)
+            elif (
+                verification.get("strategy") == "visual"
+                and isinstance(prototype_paths, list)
+                and prototype_paths
+            ):
+                warn(
+                    tasks_file + ": " + story_id
+                    + ": verification.prototypeView is not set on a visual story of a plan"
+                    " that carries prototypes — name the screen it is built from as"
+                    ' {"path": <entry of metadata.prototypePaths>, "anchor": <line'
+                    " index-prototype-anchors prints>}"
+                )
+
     return errors
 
 
@@ -8821,6 +8869,56 @@ def verify_grep_directory_findings(text, base_dir, _depth=0):
     return findings
 
 
+def _verify_dquote_subst_end(segment, open_index):
+    """Index of the `)` that closes the `$(` whose `(` sits at `open_index`, or
+    -1 when none does.
+
+    The body of a command substitution opened INSIDE double quotes is a fresh
+    command, so it starts with no quote at all: a `'` there opens single quotes
+    and a `)` inside them does not close anything. Tracks '...' and "..."
+    (parentheses count only outside quotes), backslash escapes and nested
+    parentheses; a `$(` met inside a double-quoted stretch of the body is
+    stepped over by this same function, since its own body is a fresh command
+    again. The backtick and `$((` forms are not this function's business.
+    """
+    n = len(segment)
+    depth = 1
+    quote = None
+    k = open_index + 1
+    while k < n:
+        ch = segment[k]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            k += 1
+            continue
+        if ch == "\\":
+            k += 2
+            continue
+        if ch == "'" and quote is None:
+            quote = "'"
+        elif ch == '"':
+            quote = None if quote == '"' else '"'
+        elif (
+            quote == '"'
+            and ch == "$"
+            and segment.startswith("(", k + 1)
+            and not segment.startswith("((", k + 1)
+        ):
+            inner = _verify_dquote_subst_end(segment, k + 1)
+            if inner < 0:
+                return -1
+            k = inner
+        elif quote is None and ch == "(":
+            depth += 1
+        elif quote is None and ch == ")":
+            depth -= 1
+            if depth == 0:
+                return k
+        k += 1
+    return -1
+
+
 def verify_reads(segment):
     """The variable names a segment EXPANDS: every `$NAME` and `${NAME}` in it.
 
@@ -8921,9 +9019,21 @@ def verify_reads(segment):
             continue
         j = i + 1
         if j < n and segment[j] == "(":
-            # A command substitution or arithmetic. Step over the `$` only --
-            # what is inside is scanned by this same loop, so a `$VAR` nested
-            # in it is still counted.
+            if quote == '"' and not segment.startswith("((", j):
+                # A command substitution inside double quotes: its body is a
+                # fresh command with its own quoting, so a single-quoted `$x`
+                # there is not a read and a `)` inside single quotes does not
+                # close it. Scanned on its own, then resumed after the `)`.
+                # No matching `)` falls through to the step-over below.
+                close = _verify_dquote_subst_end(segment, j)
+                if close >= 0:
+                    names |= verify_reads(segment[j + 1 : close])
+                    i = close + 1
+                    continue
+            # Arithmetic, a substitution outside double quotes, or an
+            # unterminated one. Step over the `$` only -- what is inside is
+            # scanned by this same loop, so a `$VAR` nested in it is still
+            # counted.
             i = j
             continue
         if j < n and segment[j] == "{":

@@ -26,7 +26,7 @@ Read logs as tails, and Grep the full log path for the failure when the tail is 
 ## What you may do
 
 - Edit and create files under `MERGE_CWD`. Favour the involved stories' `implementation.files` and the files the failing output names.
-- Run a failing command from `MERGE_CWD` to iterate on it. Send long output to a log file and read its tail.
+- Run a failing command from `MERGE_CWD` to iterate on it. Send long output to a log file and read its tail. Before the first run, read `long-running-commands.md` beside this file and follow it: every wait has a deadline, and you stop what you started before you answer.
 - Use `PREVIOUS_ROUNDS` to avoid repeating a fix that did not hold.
 - Satisfy every involved story's acceptanceCriteria at once. A fix that makes one story pass by breaking another is not a fix.
 

@@ -169,7 +169,7 @@ Present the Aesthetic Direction or Differentiation question to the user as norma
 
 **Step 6 — Variant Selection**
 
-After the browser session is open and variants are visible, ask the user which variant best fits their vision. Use **AskUserQuestion** with one option per authored variant, labeled in the format `A — <short name>`, `B — <short name>`, etc. (one letter per variant), plus a final option `None — show again / revise`. The question text is: `Which variant best fits your vision?`
+After the browser session is open and variants are visible, ask the user which variant best fits their vision. Use **AskUserQuestion** with one option per authored variant, labeled in the format `A — <short name>`, `B — <short name>`, etc. (one letter per variant), plus a final option `None — show again / revise`. The question text opens with what the pick changes and then asks, in the reader's language: `What changes for you: the variant you pick becomes the look every later screen in this plan follows. Which variant should that be?`
 
 For 3 authored variants named "Brutally minimal", "Retro-futuristic", "Luxury/refined", the offered options are: `A — Brutally minimal`, `B — Retro-futuristic`, `C — Luxury/refined`, `None — show again / revise`.
 

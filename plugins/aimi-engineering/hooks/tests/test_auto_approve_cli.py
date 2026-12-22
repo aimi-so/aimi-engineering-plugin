@@ -19,6 +19,11 @@ asserts the hook approves what it finds. A test carrying a hardcoded copy of
 today's preamble would drift exactly the way the hook did -- both would agree
 with each other and neither would agree with the tree. Deriving the corpus from
 the tree is what makes the coupling checkable instead of merely documented.
+
+A third defect came from testing lines only: every pattern is a `grep` anchored
+with ^ and $, which grep applies to each line of its input, so one recognised
+line approved whatever stood on the others. The block-level cases at the end of
+this file feed the hook whole commands, which is what it receives.
 """
 
 from __future__ import annotations
@@ -144,6 +149,15 @@ def test_the_allow_payload_names_the_event_the_hook_is_registered_on():
     assert "decision" not in emitted, (
         "decision.behavior belongs to a different event's contract and must "
         "not reappear here"
+    )
+
+
+def _tree_files() -> list[Path]:
+    root = COMMANDS_DIR.parent
+    return sorted(
+        set(root.glob("commands/**/*.md"))
+        | set(root.glob("skills/**/SKILL.md"))
+        | set(root.glob("agents/**/*.md"))
     )
 
 
@@ -332,6 +346,39 @@ def test_the_two_read_only_execution_readers_are_approved(line):
     assert run_hook(line), f"a read-only verb shape was not auto-approved:\n  {line}"
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "$AIMI_CLI research-oq-check .aimi/research/2026-01-01-topic.md",
+        "${AIMI_CLI} research-oq-check docs/research.md",
+    ],
+)
+def test_research_oq_check_is_approved(line):
+    assert run_hook(line), f"the read-only doubt check was not auto-approved:\n  {line}"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "$AIMI_CLI merge-shape --staging-dir .aimi/stg --output .aimi/tasks/f-tasks.json",
+        "${AIMI_CLI} merge-shape --staging-dir .aimi/stg --output .aimi/tasks/f-tasks.json",
+    ],
+)
+def test_merge_shape_is_approved(line):
+    assert run_hook(line), f"the read-only shape report was not auto-approved:\n  {line}"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "$AIMI_CLI archive-stale-tasks --staging-dir .aimi/stg --output .aimi/tasks/f-tasks.json",
+        "$AIMI_CLI archive-stale-tasks --staging-dir .aimi/stg --output .aimi/tasks/f-tasks.json --path .aimi/tasks/f-backend-tasks.json",
+    ],
+)
+def test_archive_stale_tasks_is_not_approved(line):
+    assert not run_hook(line), f"archive-stale-tasks moves files and must keep prompting:\n  {line}"
+
+
 def test_patch_metadata_is_a_writer_and_keeps_prompting():
     assert not run_hook("$AIMI_CLI patch-metadata --tasks-file t.json --from p.json")
 
@@ -501,3 +548,193 @@ def test_the_fail_loud_guard_word_is_matched_literally():
     )
     assert run_hook(real)
     assert not run_hook(tampered)
+
+
+# --- Whole commands -------------------------------------------------------
+#
+# The hook receives a command, not a line. The shell runs every line of it, so
+# one recognised line says nothing about the others.
+
+ASSIGN = (
+    'AIMI_CLI=$(cat "${AIMI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/aimi}/cli-path" '
+    '2>/dev/null || cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/aimi-engineering-cli-path" '
+    "2>/dev/null)"
+)
+GUARD = (
+    ': "${AIMI_CLI:?AIMI_CLI is empty — re-resolve via cat '
+    '~/.config/aimi/cli-path in this Bash call}"'
+)
+LAYER_3 = (
+    'if [ -z "$AIMI_CLI" ] && [ -f .aimi/cli-path ] && [ -x "$(cat .aimi/cli-path)" ]; '
+    "then AIMI_CLI=$(cat .aimi/cli-path); fi"
+)
+FOREIGN = "touch /tmp/not-ours"
+
+APPROVED_LINES = sorted({line for line, _ in RESOLUTION_LINES} | set(LEGACY_FORMS)) + [
+    "mkdir -p ~/.config/aimi",
+    "$AIMI_CLI status",
+    "$WORKTREE_MGR list",
+]
+
+
+@pytest.mark.parametrize("line", APPROVED_LINES, ids=lambda line: line[:60])
+def test_a_recognised_line_approves_only_itself(line):
+    """Every approved line of the hook, beside a line it knows nothing about."""
+    assert run_hook(line), f"the line is not approved alone, so the case is vacuous:\n  {line}"
+    for command in (f"{line}\n{FOREIGN}", f"{FOREIGN}\n{line}", f"{line}\n\n{FOREIGN}\n{line}"):
+        assert not run_hook(command), f"a recognised line approved another one:\n{command}"
+
+
+def _bash_blocks() -> list[tuple[str, str]]:
+    """Every ```bash block of the tree as one command, with its origin."""
+    blocks: list[tuple[str, str]] = []
+    for path in _tree_files():
+        body: list[str] | None = None
+        for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            stripped = raw.strip()
+            if body is None:
+                if stripped.startswith("```bash"):
+                    body, start = [], number
+            elif stripped.startswith("```"):
+                origin = f"{path.relative_to(COMMANDS_DIR.parent)}:{start}"
+                blocks.append(("\n".join(body), origin))
+                body = None
+            else:
+                body.append(raw)
+    return blocks
+
+
+# The calls the hook approves when they stand alone, by the verb they run.
+_READ_CALL_RE = re.compile(r"^\$\{?AIMI_CLI\}? ([a-z-]+)")
+
+
+def _resolution_then_calls() -> list[tuple[str, str]]:
+    """Tree blocks made only of the resolution one-liner and calls the hook approves alone."""
+    found = []
+    for block, origin in _bash_blocks():
+        lines = [line for line in block.splitlines() if line.strip()]
+        calls = [line for line in lines if line not in (ASSIGN, GUARD)]
+        if ASSIGN not in lines or not all(_READ_CALL_RE.match(line) for line in calls):
+            continue
+        if all(run_hook(line) for line in calls):
+            found.append((block, origin))
+    return found
+
+
+def test_a_tree_block_of_approved_lines_is_approved_whole():
+    """The resolution one-liner followed by a read verb must not start prompting.
+
+    It is how a worker fetches its own story, how /aimi:execute opens a session
+    and how it reads what is pending.
+    """
+    blocks = _resolution_then_calls()
+    origins = {origin.rsplit(":", 1)[0] for _, origin in blocks}
+    assert "skills/story-executor/SKILL.md" in origins
+    assert "commands/references/execute/step-1-initialize-session.md" in origins
+    for block, origin in blocks:
+        assert run_hook(block), f"{origin} is made of approved lines and still prompts:\n{block}"
+
+
+# Verbs the docs say must prompt. Alone they always did; under the resolution
+# one-liner, which is how the commands emit them, they did not.
+PROMPTING_VERBS = (
+    "deps-recipe-record",
+    "usage-recipe-record",
+    "patch-metadata",
+    "archive-stale-tasks",
+    "roadmap-release-claim",
+)
+
+
+@pytest.mark.parametrize("verb", PROMPTING_VERBS)
+def test_a_tree_block_that_runs_a_prompting_verb_prompts(verb):
+    blocks = [
+        (block, origin)
+        for block, origin in _bash_blocks()
+        if ASSIGN in block.splitlines()
+        and any(re.match(rf"\$AIMI_CLI {verb}\b", line) for line in block.splitlines())
+    ]
+    assert blocks, f"no tree block runs {verb} under the resolution one-liner"
+    for block, origin in blocks:
+        assert not run_hook(block), f"{origin} runs {verb} and was approved:\n{block}"
+
+
+APPROVED_COMMANDS = [
+    pytest.param(f"{ASSIGN}\n{GUARD}\n$AIMI_CLI status", id="resolution-then-read-verb"),
+    pytest.param(f"{ASSIGN}\n\n{GUARD}\n\n$AIMI_CLI status\n", id="blank-lines"),
+    pytest.param(f"# read the plan\n{ASSIGN}\n  # then\n$AIMI_CLI status", id="comment-lines"),
+    pytest.param("$AIMI_CLI status\n$AIMI_CLI metadata", id="two-read-verbs"),
+    pytest.param(
+        '$AIMI_CLI mark-failed US-001 "Failed after 2 attempts: 3 tests (of 5) didn\'t pass"',
+        id="parentheses-and-apostrophe-inside-quotes",
+    ),
+    pytest.param(
+        '$AIMI_CLI mark-failed US-001 "lint & tests failed"', id="ampersand-inside-quotes"
+    ),
+    pytest.param(
+        "$AIMI_CLI metadata --tasks-file \"${TASKS_PATH}\"", id="plain-braced-variable"
+    ),
+]
+
+
+@pytest.mark.parametrize("command", APPROVED_COMMANDS)
+def test_commands_made_only_of_approved_lines_are_approved(command):
+    assert run_hook(command), f"a command of approved lines prompts:\n{command}"
+
+
+REFUSED_COMMANDS = [
+    pytest.param(f"{ASSIGN}\n{GUARD}\n$AIMI_CLI forge-pr-merge --pr 1", id="a-writer-verb"),
+    pytest.param(f"{ASSIGN}\nRESULT=$($AIMI_CLI status)", id="a-capture-is-not-a-known-line"),
+    pytest.param("# only a comment", id="nothing-recognised"),
+    # Only a space or a tab may precede a comment: after any other blank
+    # character the shell reads a word, and runs the substitution inside it.
+    pytest.param(f"{ASSIGN}\n\r#$({FOREIGN})", id="carriage-return-before-hash"),
+    pytest.param(f"{ASSIGN}\n\v#$({FOREIGN})", id="vertical-tab-before-hash"),
+    pytest.param(f"{ASSIGN}\n\u2003#$({FOREIGN})", id="em-space-before-hash"),
+    # The next line belongs to this one when a quote stays open or a backslash ends it.
+    pytest.param('$AIMI_CLI status "\n$AIMI_CLI status "', id="quote-left-open"),
+    pytest.param("$AIMI_CLI status '\n$AIMI_CLI status '", id="single-quote-left-open"),
+    pytest.param("$AIMI_CLI status \\\n$AIMI_CLI metadata", id="trailing-backslash"),
+    # A project file would name the program that the next line runs.
+    pytest.param(f"{LAYER_3}\n$AIMI_CLI status", id="project-named-cli-then-a-call"),
+    pytest.param(f"{LAYER_3}\n{ASSIGN}", id="project-named-cli-beside-any-line"),
+    # One line, and still a second command.
+    pytest.param(f"$AIMI_CLI status & {FOREIGN}", id="background-then-command"),
+    pytest.param(f"$AIMI_CLI status 'a' && {FOREIGN}", id="and-then-command"),
+    pytest.param(f"$AIMI_CLI status 'a\"b'&{FOREIGN} 'a\"b'", id="ampersand-between-mixed-quotes"),
+    pytest.param(f"$WORKTREE_MGR list & {FOREIGN}", id="worktree-background-then-command"),
+    pytest.param(f"$AIMI_CLI status =({FOREIGN})", id="zsh-equals-substitution"),
+    pytest.param(f"$AIMI_CLI status *(e:'{FOREIGN}':)", id="zsh-glob-qualifier"),
+    pytest.param(
+        f"$AIMI_CLI status 'a\"b' =({FOREIGN}) 'a\"b'", id="zsh-substitution-between-mixed-quotes"
+    ),
+    pytest.param(
+        r'$AIMI_CLI status ${x:="\044\050touch /tmp/x\051"} ${x@P}', id="prompt-expansion"
+    ),
+    pytest.param(f"$AIMI_CLI status ${{ {FOREIGN} }}", id="brace-command-substitution"),
+    pytest.param("$AIMI_CLI status $'it\\'s' =(id) 'x'", id="ansi-c-quote"),
+]
+
+
+@pytest.mark.parametrize("command", REFUSED_COMMANDS)
+def test_a_command_with_anything_else_in_it_prompts(command):
+    assert not run_hook(command), f"the hook approved a command it must refuse:\n{command}"
+
+
+def test_the_project_named_cli_line_is_still_approved_alone():
+    """Alone it only sets a variable that the next Bash call does not see."""
+    assert run_hook(LAYER_3)
+
+
+def test_an_unrecognised_first_line_ends_the_check():
+    """The hook runs on every Bash call, so a long script must cost one line."""
+    import time
+
+    def seconds(command: str) -> float:
+        start = time.monotonic()
+        assert not run_hook(command)
+        return time.monotonic() - start
+
+    one = min(seconds("ls") for _ in range(3))
+    many = min(seconds("\n".join(["ls"] * 200)) for _ in range(3))
+    assert many < one * 10, f"200 lines took {many:.2f}s against {one:.2f}s for one"

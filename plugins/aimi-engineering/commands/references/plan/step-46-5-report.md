@@ -27,6 +27,7 @@ Tasks: .aimi/tasks/[tasks-filename].json
 Stories: [X] total
 Schema version: 3.3
 Waves: [N] total
+[If PROJECT split]: Repository order: [execution waves by project]
 Outline: [N] stories (edits: [M])
 [If gates found]: Gates: [N] (verify: [X], decision: [Y], action: [Z])
 [If brainstorm used]: Context: .aimi/brainstorms/[brainstorm-file]
@@ -48,6 +49,15 @@ Next steps:
 2. **Run `/aimi:status`** - View task list
 3. **Run `/aimi:execute`** - Begin autonomous execution
 ```
+
+**Repository order:** For a PROJECT split use the exact files in `MERGE_RETURN`.
+Read each file's `metadata.splitGroup.after` and group repositories in waves
+using the execution rule from `step-0-9-split-waves.md`. Match by sibling
+basename. Start with projects without predecessors and put each dependent one
+wave after its latest predecessor. Show parallel projects together. Verify
+every known cross-project dropped edge against that order. If a required edge
+or member is missing or cyclic, report the inconsistency and withhold the
+execution recommendation. Apply the project-name sanitization below.
 
 **Tasks line:** render one `Tasks:` line per file in `MERGE_RETURN` (Phase 3e), in the returned order — one line on the legacy path, two on the SIDE axis, N on the PROJECT axis. On the PROJECT axis, suffix each line with its entry's own `project` and `storyCount` (e.g. `Tasks: .aimi/tasks/2026-07-27-checkout-apps-web-tasks.json (apps/web, 4 stories)`) so the reader can tell which repo each file drives. Never print a filename that is not in the returned list.
 

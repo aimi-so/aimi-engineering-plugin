@@ -2279,8 +2279,31 @@ def test_the_validate_tasks_port_reproduces_the_jq(label, tmp_path):
         pytest.skip(VALIDATE_TASKS_DIVERGENCES[label])
     if label in CONFINEMENT_DIVERGENCES:
         pytest.skip(CONFINEMENT_DIVERGENCES[label])
+    actual["stderr"] = _without_r31_warning(actual["stderr"], case)
     for field in ("exit", "stdout", "stderr", "state_after"):
         assert actual[field] == case[field], label + " . " + field
+
+
+# R31 added ONE warning the recordings could not contain: a visual story that names
+# no verification.prototypeView, in a plan whose metadata.prototypePaths is
+# non-empty. Twenty-one recordings carry exactly that shape (a visual story beside
+# a prototype, which is what R2/R3/R4 need), so their stderr gained that line and
+# nothing else. golden_from_jq.json is not touched -- it is what the jq did -- and
+# the line is taken out of the NEW side only, by its own wording, so every other byte
+# of stderr, stdout, the exit status and the state are still compared whole. It is
+# removed only for a recording that holds the shape, so a stray warning anywhere else
+# still fails. test_prototype_view.py asserts the warning itself.
+R31_WARNING = ": verification.prototypeView is not set on a visual story of a plan"
+
+
+def _without_r31_warning(stderr, case):
+    lines = stderr.splitlines(keepends=True)
+    kept = [line for line in lines if R31_WARNING not in line]
+    if len(kept) == len(lines):
+        return stderr
+    tasks = case["input"]["tasks"]
+    assert '"visual"' in tasks and '"prototypePaths"' in tasks, "R31 warned where it should not"
+    return "".join(kept)
 
 
 def test_the_validate_tasks_divergence_table_names_only_cases_that_exist():
@@ -9203,6 +9226,29 @@ def test_verify_reads_and_verify_assigns_are_the_two_halves_of_the_question():
     assert T.verify_assigns("arr[0]=y") == {"arr"}
     assert T.verify_assigns("x+=1") == {"x"}
     assert T.verify_assigns("while read -r line; do echo x; done") == {"line"}
+
+
+def test_verify_reads_command_substitution_in_double_quotes_has_its_own_quote_context():
+    """A `$( )` opened inside double quotes starts a fresh command: a
+    single-quoted `$x` in its body is not a read, and a `)` inside single
+    quotes does not close it."""
+    # The quoted and unquoted forms agree.
+    assert T.verify_reads("echo $(cat '$x')") == set()
+    assert T.verify_reads('echo "$(cat \'$x\')"') == set()
+    # Double-quoted reads in the body are still reads.
+    assert T.verify_reads('echo "$(printf %s "$INNER")"') == {"INNER"}
+    assert T.verify_reads('"$(echo "$x")"') == {"x"}
+    # A `)` inside single quotes does not close the substitution.
+    assert T.verify_reads('echo "$(echo \')\')" "$y"') == {"y"}
+    # Nested substitution, and a read after the substitution closes.
+    assert T.verify_reads('echo "$(echo "$(echo \'$a\') $b")" "$c"') == {"b", "c"}
+    # Scope: arithmetic, backticks and an unterminated `$(` read as before.
+    assert T.verify_reads('echo "$(( 1 + $n ))"') == {"n"}
+    assert T.verify_reads('echo "`cat \'$x\'`"') == T.verify_reads("echo \"`cat '$x'`\"")
+    assert T.verify_reads('"$(cat \'$x\'') == {"x"}
+    # An escaped quote inside the body follows bash: it opens nothing.
+    assert T.verify_reads('echo "$(echo \\\'$z)"') == {"z"}
+    assert T.verify_assigns('echo "$(cat \'$x\')"') == set()
 
 
 def test_um_heredoc_citado_nao_e_varrido_por_verify_reads():

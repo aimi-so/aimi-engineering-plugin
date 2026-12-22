@@ -52,13 +52,14 @@ references/execute/phase-completion-creates-verification.md	32768
 references/execute/phase-completion-handoff-and-mark.md	24576
 references/execute/phase-completion-offer-pull-request.md	28672
 references/execute/step-4-wave-execution-loop.md	57344
-references/execute/step-5-completion.md	36864
+references/execute/step-5-completion.md	40960
 references/execute/paired-split-merge-and-continue.md	28672
 references/execute/step-1-7-claim-the-phase.md	20480
 references/execute/step-0-9-split-flow.md	20480
 references/execute/usage-validation-loop.md	20480
 brainstorm.md	24576
 references/brainstorm/phase-2-visual-variant-rendering.md	24576
+references/brainstorm/phase-4-capture.md	20480
 open-pr.md	94208
 references/forge-contract.md	45056
 references/container-execution.md	36864
@@ -75,10 +76,16 @@ skills/task-planner/SKILL.md	24576
 skills/git-worktree/SKILL.md	20480
 
 agents/research/aimi-foundation-architect.md	24576
-agents/workflow/aimi-story-expander.md	61440
+agents/workflow/aimi-story-expander.md	65536
 agents/research/aimi-learnings-researcher.md	20480
 agents/research/aimi-design-bundle-researcher.md	20480
 agents/review/aimi-cross-story-auditor.md	24576
-references/user-communication.md	20480
+references/user-communication.md	28672
 references/execute/step-4-usage-validation.md	20480
 references/execute/phase-completion-usage-validation.md	20480
+references/execute/usage-validation-agent-consumer.md	20480
+references/execute/usage-validation-agent-surfaces.md	20480
+references/plan/phase-3c-outline-gate.md	20480
+references/plan/phase-3d5-audit-apply-gate.md	20480
+references/plan/phase-3e-story-merge.md	20480
+references/plan/phase-4-metadata-context.md	20480

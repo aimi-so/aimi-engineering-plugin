@@ -28,7 +28,7 @@ per the Adaptive Language Rule (`commands/references/user-communication.md`
 a reader of this file, not a fixed string to emit verbatim:
 
 ```
-Design Bundle Detection found <N> bundles and none was named. Which one should this brainstorm use?
+What changes for you: <N> sets of design files were found and none was named, so the screens and rules of this brainstorm follow the one you pick. Which one should this brainstorm use?
 A — <candidates[0].path> (<"BusinessSpec, DesignSpec" | "BusinessSpec only" | "DesignSpec only" | "no specs", from that candidate's own businessSpec/designSpec>)
 B — <candidates[1].path> (...)
 ...
