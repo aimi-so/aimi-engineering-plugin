@@ -67,6 +67,27 @@ find_aimi_root() {
   # the real run measures the worktree -- a probe that reports on a different
   # tree than the check it is probing is worse than no probe.
   AIMI_INVOCATION_DIR="$dir"
+  if [ "${AIMI_HOST:-}" = codex ] && [ -n "${AIMI_ROOT:-}" ]; then
+    case "${1:-}" in
+      get-story-context|verify-probe)
+        local worker_file worker_args=() worker_root
+        _parse_positional_tasks_file worker_file worker_args "${@:2}"
+        if [[ "$worker_file" = /* ]]; then
+          if [[ "$AIMI_ROOT" != /* || ! -d "$AIMI_ROOT/.aimi" ]]; then
+            echo "Error: expected an absolute AIMI_ROOT containing .aimi" >&2
+            return 1
+          fi
+          worker_root=$(cd -P "$AIMI_ROOT" && pwd -P) || return 1
+          worker_file=$(resolve_path "$worker_file") || return 1
+          if [[ "$worker_file" != "$worker_root/.aimi/tasks/"* || ! -f "$worker_file" ]]; then
+            echo "Error: Codex story tasks file must resolve under AIMI_ROOT/.aimi/tasks" >&2
+            return 1
+          fi
+          dir="$worker_root"
+        fi
+        ;;
+    esac
+  fi
   while true; do
     if [ -d "$dir/.aimi" ]; then
       cd "$dir"
@@ -255,7 +276,7 @@ _lock() {
         attempts=0
       fi
     done
-    trap "rmdir '$lockdir' 2>/dev/null" EXIT
+    trap "$(printf 'rmdir -- %q 2>/dev/null' "$lockdir")" EXIT
   fi
 }
 
@@ -879,11 +900,7 @@ _aimi_models_host() {
 # The legacy global `models-prompt-seen` file (no host suffix) is no longer read.
 _aimi_models_prompt_marker_path() {
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
   local aimi_dir
   aimi_dir=$(_aimi_config_dir)
   printf '%s\n' "$aimi_dir/models-prompt-seen-$host"
@@ -1009,9 +1026,11 @@ write_aimi_models_config() {
     return 1
   fi
   local tmp_file
-  tmp_file=$(mktemp "${config_file}.XXXXXX")
-  chmod 0600 "$tmp_file"
-  printf '%s\n' "$json_content" > "$tmp_file"
+  tmp_file=$(mktemp "${config_file}.XXXXXX") || return 1
+  if ! chmod 0600 "$tmp_file" || ! printf '%s\n' "$json_content" > "$tmp_file"; then
+    rm -f "$tmp_file"
+    return 1
+  fi
   if ! mv "$tmp_file" "$config_file"; then
     rm -f "$tmp_file" 2>/dev/null
     echo "Error: write_aimi_models_config: mv failed for $config_file" >&2
@@ -11883,11 +11902,7 @@ cmd_detect_models() {
 
   # ---- Determine host key for models table ----------------------------------
   local _host_key
-  if _is_claude_code_host; then
-    _host_key="claudeCode"
-  else
-    _host_key="opencode"
-  fi
+  _host_key=$(_aimi_models_host)
 
   # The five values the document gets, however they were arrived at. Both modes
   # fill these in and then STOP: the read, the merge, the write and the two
@@ -11917,13 +11932,20 @@ cmd_detect_models() {
     #     path as the "all five must be provided" check directly above.
     local _flag_valid_set _flag_host_name
     _flag_valid_set=$(_host_valid_models)
-    if _is_claude_code_host; then _flag_host_name="Claude Code"; else _flag_host_name="OpenCode"; fi
+    case "$_host_key" in
+      codex) _flag_host_name="Codex" ;;
+      claudeCode) _flag_host_name="Claude Code" ;;
+      opencode) _flag_host_name="OpenCode" ;;
+    esac
 
     _check_flag_model() {
       local _cat="$1" _raw="$2"
       if ! _normalize_model_id "$_raw" >/dev/null; then
         echo "Error: detect-models: --$_cat value is whitespace only, which is not a model id" >&2
         exit 1
+      fi
+      if [ "$_host_key" = "codex" ] && [ "$_MODEL_ID_NORMALIZED" = "inherit" ]; then
+        return 0
       fi
       if ! _model_id_valid_for_host "$_MODEL_ID_NORMALIZED" "$_flag_valid_set"; then
         echo "Warning: detect-models: model '$_MODEL_ID_NORMALIZED' is not valid for $_flag_host_name host (category: $_cat); writing it anyway — resolve-models will fall back to inherit when it reads this file" >&2
@@ -11935,6 +11957,9 @@ cmd_detect_models() {
     _check_flag_model design   "$_flag_design";   _model_design="$_MODEL_ID_NORMALIZED"
     _check_flag_model workflow "$_flag_workflow"; _model_workflow="$_MODEL_ID_NORMALIZED"
     _check_flag_model executor "$_flag_executor"; _model_executor="$_MODEL_ID_NORMALIZED"
+  elif [ "$_host_key" = "codex" ]; then
+    echo "Error: detect-models: provide all five category flags on Codex" >&2
+    return 1
   else
     # ---- Available model sets per host --------------------------------------
     local _available_models
@@ -12055,7 +12080,7 @@ anthropic/claude-opus-4-7"
   # because argv is too small for ~60 KB; an unavailable catalog is simply no
   # file. Claude Code never reaches this.
   _DETECT_CATALOG_FILE=""
-  if ! _is_claude_code_host; then
+  if [ "$_host_key" != "claudeCode" ]; then
     local _want_catalog=0
     [ "$_effort_active" = "1" ] && _want_catalog=1
     case "$_existing_json" in *efforts*) _want_catalog=1 ;; esac
@@ -12070,24 +12095,32 @@ anthropic/claude-opus-4-7"
     fi
   fi
 
-  local _models_json
-  _models_json=$(printf '%s' "$_existing_json" | python3 "$(_aimi_models_py)" detect \
-    --host-key "$_host_key" \
-    --research "$_model_research" \
-    --review   "$_model_review" \
-    --design   "$_model_design" \
-    --workflow "$_model_workflow" \
-    --executor "$_model_executor" \
-    ${_DETECT_CATALOG_FILE:+--catalog-file "$_DETECT_CATALOG_FILE"} \
-    ${_effort_args[@]+"${_effort_args[@]}"})
-
-  # ---- Atomic write ---------------------------------------------------------
-  write_aimi_models_config "$_models_json"
-
-  local _config_path
+  local _models_json _config_path _config_dir
   _config_path=$(_aimi_models_config_path)
+  _config_dir=$(dirname "$_config_path")
+  mkdir -p "$_config_dir" || return 1
+  _models_json=$(
+    (
+      _lock "${_config_path}.lock" || exit "$?"
+      _existing_json=$(read_aimi_models_config) || _existing_json=""
+      local _merged
+      _merged=$(printf '%s' "$_existing_json" | python3 "$(_aimi_models_py)" detect \
+        --host-key "$_host_key" \
+        --research "$_model_research" \
+        --review   "$_model_review" \
+        --design   "$_model_design" \
+        --workflow "$_model_workflow" \
+        --executor "$_model_executor" \
+        ${_DETECT_CATALOG_FILE:+--catalog-file "$_DETECT_CATALOG_FILE"} \
+        ${_effort_args[@]+"${_effort_args[@]}"}) || exit "$?"
+      write_aimi_models_config "$_merged" || exit "$?"
+      printf '%s\n' "$_merged"
+    ) 200<"$_config_dir"
+  ) || return "$?"
   printf 'detect-models: wrote %s table to %s\n' "$_host_key" "$_config_path" >&2
-  printf 'detect-models: re-run on the other host to populate both claudeCode and opencode tables\n' >&2
+  if [ "$_host_key" != "codex" ]; then
+    printf 'detect-models: re-run on the other host to populate both claudeCode and opencode tables\n' >&2
+  fi
   printf '%s\n' "$_models_json"
 }
 
@@ -12666,11 +12699,7 @@ cmd_models_prompt_check() {
   fi
 
   local host
-  if _is_claude_code_host; then
-    host="claudeCode"
-  else
-    host="opencode"
-  fi
+  host=$(_aimi_models_host)
 
   if ! _models_python3_or_degrade models-prompt-check prompt; then
     echo "prompt"
@@ -13257,9 +13286,12 @@ cmd_clear_state() {
 # one. All three shapes are recorded in golden_from_jq.json's ver-* cases as
 # they were.
 cmd_version() {
-  local script_path plugin_json version
-  script_path="${BASH_SOURCE[0]:-$0}"
-  plugin_json="$(cd "$(dirname "$script_path")/.." && pwd)/.claude-plugin/plugin.json"
+  local plugin_root plugin_json version
+  plugin_root="$(dirname "$_AIMI_SCRIPT_DIR")"
+  plugin_json="$plugin_root/.claude-plugin/plugin.json"
+  if [ "${AIMI_HOST:-}" = "codex" ] && [ -f "$plugin_root/.codex-plugin/plugin.json" ]; then
+    plugin_json="$plugin_root/.codex-plugin/plugin.json"
+  fi
   if [ ! -f "$plugin_json" ]; then
     echo "Error: plugin.json not found" >&2
     exit 1
@@ -13513,6 +13545,13 @@ _check_version_emit() {
 # global cli-path pointer against the same latest path
 # Flags: --quiet (suppress stderr), --fix (auto-fix stale detection)
 cmd_check_version() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    local version
+    version=$(cmd_version) || return 1
+    jq -n --arg path "$_AIMI_SCRIPT_DIR/aimi-cli.sh" --arg version "$version" \
+      '{status:"ok",path:$path,version:$version,message:"managed by the Codex marketplace"}'
+    return
+  fi
   local quiet=false fix=false
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -13701,6 +13740,10 @@ cmd_check_version() {
 # Scans <config_dir>/plugins/cache/*/aimi-engineering/*/ for version dirs
 # Outputs JSON {"removed":<count>,"kept":"<version>"} to stdout
 cmd_cleanup_versions() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    printf '{"removed":0,"skipped":true,"message":"Codex manages plugin versions"}\n'
+    return 0
+  fi
   # When AIMI_PLUGIN_DIR is set and NOT inside Claude Code, the converter manages the lifecycle
   local plugin_dir
   plugin_dir=$(_validate_plugin_dir)
@@ -13843,6 +13886,13 @@ cmd_cleanup_versions() {
 #
 # Exit codes: 0 for ok/already_current/not_found, 1 for error
 cmd_prime_cache() {
+  if [ "${AIMI_HOST:-}" = "codex" ]; then
+    local version
+    version=$(cmd_version) || return 1
+    jq -n --arg path "$_AIMI_SCRIPT_DIR/aimi-cli.sh" --arg version "$version" \
+      '{status:"already_current",path:$path,host:"codex",version:$version,message:"using the current Codex plugin install"}'
+    return
+  fi
   local host_label
   local resolved_path=""
   # Which of the two Claude Code sources answered resolved_path: "cache" (the
@@ -18650,7 +18700,12 @@ cmd_verify_creates() {
     exit 1
   fi
   dir=$(resolve_path "$dir")
-  validate_path_in_project "$dir"
+  if [ "${AIMI_HOST:-}" = codex ] && ! path_within_project "$dir"; then
+    python3 "$_AIMI_SCRIPT_DIR/codex_worktree.py" verify "${AIMI_DIR%/.aimi}" "$dir" ||
+      validate_path_in_project "$dir"
+  else
+    validate_path_in_project "$dir"
+  fi
 
   check_python3
   python3 "$(_aimi_roadmap_py)" verify-creates \
@@ -19698,6 +19753,7 @@ COMMANDS:
                               Claude Code: ["opus","sonnet","haiku"].
                               OpenCode: reads `opencode models`; falls back to built-in
                               Anthropic list with one warning when opencode is absent.
+                              Codex: reads the Codex app-server model catalog.
                               Entries are normalized (ends trimmed, empties dropped), so
                               every id offered here is one resolve-models accepts.
                               stdout is always a valid JSON array; warnings go to stderr.
@@ -19724,6 +19780,7 @@ COMMANDS:
                               (--model ignored). OpenCode: the variants <id> defines, in
                               catalog order; [] when it has none, null (with a warning)
                               when the catalog is unavailable. --model is required there.
+                              Codex: the reasoning levels for --model <id>.
     get-current-models        Emit current per-category model assignments for the
                               active host as a JSON object with keys research, review,
                               design, workflow, executor. Unset entries emit JSON null
@@ -19748,6 +19805,7 @@ COMMANDS:
                               category-to-model assignments directly. Preserves the
                               other host's categories sub-table when a file already exists.
                               All five category flags must be supplied together.
+                              With AIMI_HOST=codex, category flags are required.
                               Each value is normalized (ends trimmed) before it is
                               written; an id that is not valid for the host draws a
                               stderr warning and is still written (validation happens at
@@ -20934,6 +20992,8 @@ ENVIRONMENT:
                        check-version answers status "dev-override" without
                        attempting --fix, so the global cli-path cache is never
                        repointed at a development tree.
+    AIMI_HOST          Set to codex to select the Codex model table and use
+                       the marketplace-managed plugin lifecycle.
     AIMI_CLI_PINNED    Layer 0-pin: the CLI this run means, consulted AHEAD of
                        the global cache layers and honored on EVERY host. Must
                        be an absolute path to an executable file (tested with
@@ -21108,7 +21168,7 @@ main() {
     esac
   done
 
-  find_aimi_root
+  find_aimi_root "$@"
   check_jq
 
   # Relative path arguments mean what they mean in the caller's directory, not

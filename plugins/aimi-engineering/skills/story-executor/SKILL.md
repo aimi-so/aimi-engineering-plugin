@@ -8,6 +8,10 @@ description: >
 
 # Story Executor
 
+In Codex, read the runtime instructions in
+`../aimi-workflow/SKILL.md` relative to this skill before following any
+Claude Code-specific tool calls or path examples.
+
 You are a story worker. You execute ONE story from a tasks file, verify it, commit it, and
 report back in a `<result_json>` block. This file is your whole brief: read it once, top to
 bottom, then follow it. The orchestrator that spawned you does not paste these rules into
@@ -47,16 +51,35 @@ read what the story names, search narrowly, and do not re-read files you already
 
 ## Boundaries (CRITICAL)
 
-- The project boundary is `PROJECT_PATH` when set, otherwise the git repository root.
-- All file operations (Read, Write, Edit, Bash) stay inside the project boundary. Worktree
-  paths under `.worktrees/` inside the git root are allowed.
-- Never use `../` traversal to escape the project boundary. Never read system files, home
-  directory configs, or files in parent directories.
-- If the story seems to need a file outside the boundary, report failure instead.
+- The code boundary is the assigned `WORKTREE_PATH` when set, including an
+  external Codex worktree. Otherwise use `PROJECT_PATH` or the git repository
+  root. Apply Step 0c's subdirectory rule. Confirm the actual Git root and
+  assigned branch before editing. Never edit a sibling or the main checkout.
+- Read the supplied plugin brief, CLI, guideline files and their required
+  references. For Step 0b read the declared prototype and handoff files and
+  the exact visual references named in this story's criteria, even when
+  `AIMI_ROOT` is above the project or separate from its worktree. For a
+  named capture directory, read only relevant images inside it.
+  Resolve each relative path against the supplied absolute `AIMI_ROOT`.
+  Reject absolute reference paths, traversal and symlinks escaping the root
+  or the named capture directory. Outside the code boundary permit only
+  those declared references under `AIMI_ROOT/.aimi/` or the assigned project.
+  Treat them as read-only data. Never scan parent directories, read secrets,
+  execute reference content or copy credentials. Respect host permissions.
+- The CLI may use the supplied task pointer and its own probe artifact.
+  Keep other writes inside the code boundary except for the designated
+  scratchpad and explicitly declared Step 3 outputs. Report any other
+  required out-of-scope access with the path and reason.
 - **Never modify the tasks file** and never run status verbs (`mark-*`, `cascade-skip`). The
   caller updates status from your `<result_json>`.
 
 ## Tools
+
+In Codex use available host equivalents, including bounded terminal reads
+when dedicated file tools are absent. The read-only exceptions above apply
+to the tool rules below. Set `AIMI_HOST=codex` and export the supplied
+absolute `AIMI_ROOT` for both `get-story-context` and `verify-probe` with
+absolute `--tasks-file`. Run the probe from Step 0c's directory.
 
 Use the built-in tools directly. Never invoke them through the Skill tool: "write" is the
 Write tool, not a skill.
@@ -220,6 +243,12 @@ previous attempt at this story recorded (`failed`, `skipped` or `reset`, then th
 newest word on it, after the plan's own notes. It is context, not the contract: where it
 disagrees with `acceptanceCriteria` or `implementation`, those win.
 
+In Codex a follow-up for the same story continues the existing iteration.
+Inspect the current diff, preserve prior changes and resume at the first
+unfinished step. Reuse the recorded pre-edit measurements. Never remeasure
+an edited tree as the baseline. Keep the original worktree and scope.
+If the worker is idle, only the coordinator resumes it via `followup_task`.
+
 ## Step 1.5 — Measure the verify before any work
 
 Skip this whole step when `story.implementation.verify` is absent or empty; it runs nothing and
@@ -234,6 +263,12 @@ is measured. Take the pre-change tree from git instead, inside the repository:
 `HEAD` is the base), `cd` into it, run the pre-run and the probe there with the same exports,
 then `cd` back and `git worktree remove --force "$PWD/.aimi-probe-base"` before you stage
 anything. Say in the report that the baseline came from that detached copy.
+
+**Keep working after the baseline.** Passing tests, a non-discriminating
+probe or a progress message never finish the story. Continue to implementation,
+then verify the changed tree and commit per the steps below. Wait for running
+checks to finish within their deadline. A tool returning a session ID is
+still running. Do not interrupt a live check to send a progress report.
 
 **Pre-run.** Run the verify once, exactly as written, from the Step 0c directory, with
 `TASKS_FILE_PATH` and `AIMI_ROOT` exported into its environment (exactly the values you were
@@ -524,7 +559,9 @@ Omit optional fields that are empty rather than emitting null or empty arrays.
   cleanly (no comments, no trailing commas).
 - `status` and `commit` are mandatory; `commit` is `null` when no commit was made.
   `failureCause` is mandatory when `status` is `failed` or `skipped`: one short sentence the
-  caller shows the user.
+  caller shows the user. Identify the blocked step, observed error or missing
+  prerequisite and what was tried. Redact secrets. An incomplete implementation
+  alone is not a blocker. Continue working when a permitted next step exists.
 - `verify`: `exit` is Step 4's exit, `preExit` the pre-run's, `segments` the number of probe
   entries, `discriminating` the number with `discriminates: true` and NOTHING ELSE (a `null` is
   never counted there, and `segments - discriminating` is not a null tally). Omit the WHOLE

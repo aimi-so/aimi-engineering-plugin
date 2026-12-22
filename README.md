@@ -4,7 +4,7 @@ You describe what you want built. The plugin turns it into a plan, splits it int
 
 At the end you review commits, not steps.
 
-Works with [Claude Code](https://claude.com/claude-code) and [OpenCode](https://opencode.ai).
+Works with [Claude Code](https://claude.com/claude-code), [OpenCode](https://opencode.ai), and local [Codex](https://developers.openai.com/codex/cli).
 
 ---
 
@@ -51,6 +51,43 @@ cd aimi-engineering-plugin
 ```
 
 The installer rewrites commands, skills, and agents for OpenCode's structure. See [docs/opencode.md](docs/opencode.md) for what gets translated and the three features that behave differently there.
+
+### Codex
+
+Use a Codex CLI version with `codex plugin add`. The workflows use Bash,
+Git, Python 3, and `jq`. From the root of this repository, install the plugin:
+
+```bash
+./install.sh --to codex
+codex plugin list --marketplace aimi-marketplace
+```
+
+The installer registers this checkout as a local Codex marketplace. To remove
+the plugin from the current Codex profile, run `./install.sh --from codex`.
+
+Start a new Codex session in your project.
+
+- Use `$aimi-engineering:aimi-setup-models` to choose models and reasoning effort
+  for the five Aimi roles.
+- Use `$aimi-engineering:brainstorm`, `$aimi-engineering:plan`, and
+  `$aimi-engineering:execute` to invoke those workflows directly. Put the feature
+  description or command flags after the skill mention.
+- Use `$aimi-engineering:review` with a PR number, GitHub URL, branch or
+  `latest`. For example, `$aimi-engineering:review 123` reviews PR 123.
+- Use `$aimi-engineering:deepen` to enrich a plan, `$aimi-engineering:next`
+  to execute one story, and `$aimi-engineering:open-pr` to open a pull request.
+- For design actions, use `$aimi-engineering:aimi-workflow` and name the action.
+- Use `$aimi-engineering:aimi-status` to inspect an existing Aimi task list.
+
+Aimi keeps the repository-local worktree layout by default. When Codex
+requires an external checkout, the manager supports `create --codex` with
+`AIMI_HOST=codex`. Git registration and chat attachment are separate.
+See [Codex worktrees](plugins/aimi-engineering/skills/git-worktree/SKILL.md#external-codex-worktrees)
+for custom roots, environment setup and cleanup.
+
+Codex discovers the shared skills and Context7 MCP configuration. Review and
+trust the plugin's hooks in Codex to enable the shell and patch guards. The
+Codex hooks use the client's approval policy for shell commands.
 
 ---
 

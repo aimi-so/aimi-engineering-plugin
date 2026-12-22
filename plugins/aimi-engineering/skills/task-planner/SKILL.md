@@ -6,6 +6,10 @@ user-invocable: false
 
 # Task Planner
 
+In Codex, read the runtime instructions in
+`../aimi-workflow/SKILL.md` relative to this skill before following any
+Claude Code-specific tool calls or path examples.
+
 Generate `.aimi/tasks/YYYY-MM-DD-[feature]-tasks.json` directly from a feature description. No intermediate markdown plan.
 
 ---

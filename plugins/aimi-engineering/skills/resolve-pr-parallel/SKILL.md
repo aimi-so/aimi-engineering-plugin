@@ -9,6 +9,10 @@ license: MIT (NOTICE.md)
 
 # Resolve PR Comments in Parallel
 
+In Codex, read the runtime instructions in
+`../aimi-workflow/SKILL.md` relative to this skill before following any
+Claude Code-specific tool calls or path examples.
+
 Resolve all unresolved PR review comments by spawning parallel agents for each thread.
 
 ## Context Detection

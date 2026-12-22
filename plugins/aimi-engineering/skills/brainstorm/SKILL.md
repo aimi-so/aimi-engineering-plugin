@@ -4,9 +4,15 @@ description: "Guide collaborative brainstorming sessions to clarify requirements
 user-invocable: false
 ---
 
-> **Deprecated:** This skill is no longer loaded by brainstorm.md. The command is self-contained. Retained for reference only.
-
 # Brainstorm
+
+When invoked as `$aimi-engineering:brainstorm` in Codex, read the Codex runtime
+instructions in `../aimi-workflow/SKILL.md`, then follow the canonical
+`commands/brainstorm.md` from the plugin root. Use the text after the mention
+as the feature description and preserve `--non-interactive`. Follow the
+canonical procedure for research, questions, and the handoff to planning.
+
+> The material below is retained as reference for the original standalone skill.
 
 Clarify **WHAT** to build through collaborative dialogue before planning **HOW** to build it.
 

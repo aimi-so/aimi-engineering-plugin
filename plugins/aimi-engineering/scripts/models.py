@@ -434,7 +434,7 @@ def variant_name_valid(value):
 
 
 def _host_name(host):
-    return "Claude Code" if host == "claudeCode" else "OpenCode"
+    return {"claudeCode": "Claude Code", "codex": "Codex"}.get(host, "OpenCode")
 
 
 def _effort_valid(value, host):

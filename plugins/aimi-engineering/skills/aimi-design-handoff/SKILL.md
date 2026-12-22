@@ -7,6 +7,10 @@ allowed-tools: Read, Write, Glob
 
 # Design Handoff
 
+In Codex, read the runtime instructions in
+`../aimi-workflow/SKILL.md` relative to this skill before following any
+Claude Code-specific tool calls or path examples.
+
 Interview the operator directly — no Claude Design session required — and
 write a `BusinessSpec.md`/`DesignSpec.md` bundle that reads, to every
 downstream consumer, like a real Claude Design export. The bundle this skill

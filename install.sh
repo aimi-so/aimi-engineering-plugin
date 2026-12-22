@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — Install aimi-engineering plugin for OpenCode
-# Usage: ./install.sh [--project] [--uninstall] [--dry-run]
+# install.sh — Install aimi-engineering for Codex or OpenCode
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
@@ -32,23 +31,25 @@ while [ $# -gt 0 ]; do
     --verbose)   VERBOSE=1 ;;
     --help|-h)
       cat <<'USAGE'
-Usage: ./install.sh --to opencode [OPTIONS]
-       ./install.sh --uninstall --from opencode [OPTIONS]
+Usage: ./install.sh --to TARGET [OPTIONS]
+       ./install.sh --from TARGET [OPTIONS]
 
 Install aimi-engineering plugin for AI coding tools.
 
 Options:
   --to TARGET   Install for target tool (required for install)
   --from TARGET Uninstall from target tool (implies --uninstall)
-  --project     Install into project directory instead of global
+  --project     Install into a project directory (OpenCode)
   --uninstall   Remove installed files
   --dry-run     Show what would be done without doing it
   --verbose     Print detailed progress
   --help        Show this help
 
-Supported targets: opencode
+Supported targets: codex, opencode
 
 Examples:
+  ./install.sh --to codex                 # Install through the local Codex marketplace
+  ./install.sh --from codex               # Remove the Codex plugin
   ./install.sh --to opencode              # Global install
   ./install.sh --to opencode --project    # Project install to .opencode/
   ./install.sh --uninstall --from opencode  # Remove install
@@ -63,12 +64,31 @@ done
 
 # Validate target
 if [ -z "$TARGET" ]; then
-  die "Missing --to flag. Usage: ./install.sh --to opencode"
+  die "Missing target. Usage: ./install.sh --to TARGET"
 fi
 case "$TARGET" in
-  opencode) ;;
-  *) die "Unsupported target: $TARGET. Supported: opencode" ;;
+  codex|opencode) ;;
+  *) die "Unsupported target: $TARGET. Supported: codex, opencode" ;;
 esac
+
+if [ "$TARGET" = "codex" ]; then
+  [ "$PROJECT_MODE" -eq 0 ] || die "Codex CLI manages this install in the current Codex profile."
+  selector="$PLUGIN_NAME@aimi-marketplace"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    if [ "$UNINSTALL" -eq 1 ]; then
+      printf 'codex plugin remove %q\n' "$selector"
+    else
+      printf 'codex plugin marketplace add %q\ncodex plugin add %q\n' "$SCRIPT_DIR" "$selector"
+    fi
+    exit 0
+  fi
+  command -v codex >/dev/null 2>&1 || die "Codex CLI is required."
+  if [ "$UNINSTALL" -eq 1 ]; then
+    exec codex plugin remove "$selector"
+  fi
+  codex plugin marketplace add "$SCRIPT_DIR"
+  exec codex plugin add "$selector"
+fi
 
 # ---------------------------------------------------------------------------
 # detect_plugin_source — find plugins/aimi-engineering/ relative to script
